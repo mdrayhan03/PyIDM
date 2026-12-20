@@ -1,0 +1,1220 @@
+import json
+import logging
+import os
+import sys
+import threading
+from datetime import datetime, timedelta
+from typing import Dict, Optional
+from urllib.parse import urlparse
+
+from kivy.clock import Clock
+from kivy.core.clipboard import Clipboard
+from kivy.core.window import Window
+from kivy.lang import Builder
+from kivy.properties import (
+    BooleanProperty,
+    ListProperty,
+    NumericProperty,
+    StringProperty,
+)
+from kivy.utils import platform
+from kivymd.app import MDApp
+from kivymd.uix.behaviors import HoverBehavior
+from kivymd.uix.boxlayout import MDBoxLayout
+from kivymd.uix.button import MDFlatButton, MDIconButton, MDRaisedButton
+from kivymd.uix.card import MDCard
+from kivymd.uix.dialog import MDDialog
+from kivymd.uix.label import MDLabel
+from kivymd.uix.menu import MDDropdownMenu
+from kivymd.uix.pickers import MDDatePicker
+from kivymd.uix.scrollview import MDScrollView
+from kivymd.uix.snackbar import Snackbar
+from plyer import filechooser, notification
+
+from core.config_db import ConfigDB, get_config_db, get_default_db_path
+from core.debug_log import get_log_dir, log_exception, log_stream_health, setup_logging
+from core.router import DownloadRouter
+from core.ytdlp_engine import get_available_resolutions
+
+log = logging.getLogger("pyidm.ui")
+
+log_path = setup_logging()
+log_stream_health("startup")
+
+if platform != "android":
+    from core.sniffer import LiveSniffer
+
+MB = 1024 * 1024
+HISTORY_PAGE_SIZE = 20
+
+STATUS_META = {
+    "probing": ([0.95, 0.78, 0.25, 1], "magnify"),
+    "downloading": ([0.25, 0.68, 0.98, 1], "download"),
+    "merging": ([0.75, 0.50, 0.98, 1], "call-merge"),
+    "paused": ([0.95, 0.60, 0.20, 1], "pause-circle-outline"),
+    "pending": ([0.95, 0.78, 0.25, 1], "clock-outline"),
+    "finished": ([0.22, 0.82, 0.48, 1], "check-circle-outline"),
+    "completed": ([0.22, 0.82, 0.48, 1], "check-circle-outline"),
+    "done": ([0.22, 0.82, 0.48, 1], "check-circle-outline"),
+    "cancelled": ([0.65, 0.68, 0.74, 1], "cancel"),
+    "error": ([0.95, 0.30, 0.34, 1], "alert-circle-outline"),
+    "failed": ([0.95, 0.30, 0.34, 1], "alert-circle-outline"),
+    "queued": ([0.95, 0.78, 0.25, 1], "clock-outline"),
+}
+
+
+def resource_path(*parts: str) -> str:
+    """Resolve asset paths for both dev mode and PyInstaller bundles."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        base = sys._MEIPASS
+    else:
+        base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, *parts)
+
+
+def format_size(num_bytes: int) -> str:
+    if not num_bytes or num_bytes <= 0:
+        return "Unknown"
+    size = float(num_bytes)
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024:
+            return f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} TB"
+
+
+def start_android_download_service(url: str, db_path: str, output_dir: str):
+    """Starts the Android Foreground Service via PyJNIus on Android devices."""
+    if platform != "android":
+        return False
+
+    from android.permissions import Permission, request_permissions
+    from jnius import autoclass
+
+    request_permissions([
+        Permission.POST_NOTIFICATIONS,
+        Permission.WRITE_EXTERNAL_STORAGE,
+        Permission.READ_EXTERNAL_STORAGE,
+    ])
+
+    service = autoclass("org.pyidm.pyidm.ServiceDownloader")
+    mActivity = autoclass("org.kivy.android.PythonActivity").mActivity
+
+    argument = json.dumps({
+        "url": url,
+        "db_path": db_path,
+        "output_dir": output_dir,
+    })
+
+    service.start(
+        mActivity,
+        "icon",
+        "PyIDM Manager",
+        "Downloading in background...",
+        argument,
+    )
+    return True
+
+
+class HoverIconButton(MDIconButton, HoverBehavior):
+    def on_enter(self, *args):
+        if not self.disabled:
+            Window.set_system_cursor("hand")
+
+    def on_leave(self, *args):
+        Window.set_system_cursor("arrow")
+
+
+class HoverRaisedButton(MDRaisedButton, HoverBehavior):
+    def on_enter(self, *args):
+        if not self.disabled:
+            Window.set_system_cursor("hand")
+
+    def on_leave(self, *args):
+        Window.set_system_cursor("arrow")
+
+
+class ThreadRow(MDBoxLayout):
+    thread_label = StringProperty("T0")
+    bytes_text = StringProperty("0.00 / 0.00 MB")
+    time_text = StringProperty("0.0s")
+    speed_text = StringProperty("0.00 MB/s")
+    retry_text = StringProperty("0")
+    has_retries = BooleanProperty(False)
+    status_text = StringProperty("pending")
+    status_color = ListProperty([0.65, 0.70, 0.78, 1])
+
+
+class SniffedItemRow(MDCard):
+    title_text = StringProperty("")
+    meta_text = StringProperty("")
+    poster_url = StringProperty("")
+    is_picked = BooleanProperty(False)
+
+    def __init__(self, item: dict, engine: str, pick_callback, remove_callback, **kwargs):
+        super().__init__(**kwargs)
+        self.item = item
+        self.engine = engine
+        self.pick_callback = pick_callback
+        self.remove_callback = remove_callback
+        self.title_text = item.get("title") or "Untitled"
+        self.poster_url = item.get("poster") or ""
+        size = item.get("size", 0)
+        size_str = (
+            f"{size / 1024:.1f} KB"
+            if 0 < size < 1024 * 1024
+            else (f"{size / (1024 * 1024):.1f} MB" if size else "Unknown")
+        )
+        self.meta_text = (
+            f"[{engine.upper()}]  •  {item.get('kind', '')}  •  "
+            f"{size_str}  •  score {item.get('score', 0)}"
+        )
+
+    def on_pick(self):
+        if self.is_picked:
+            return
+        self.is_picked = True
+        self.pick_callback(self.item)
+
+    def on_remove(self):
+        self.remove_callback(self)
+
+
+class SnifferContent(MDBoxLayout):
+    pass
+
+
+class HistoryRow(MDCard):
+    title_text = StringProperty("")
+    meta_text = StringProperty("")
+    status_badge = StringProperty("DONE")
+    status_color = ListProperty([0.22, 0.82, 0.48, 1])
+    status_icon = StringProperty("check-circle-outline")
+
+    def __init__(self, record: dict, retry_callback, delete_callback, **kwargs):
+        super().__init__(**kwargs)
+        self.record = record
+        self.retry_callback = retry_callback
+        self.delete_callback = delete_callback
+
+        status = (record.get("status") or "pending").lower()
+        color, icon = STATUS_META.get(status, ([0.85, 0.85, 0.85, 1], "file-outline"))
+        self.status_badge = status.upper()
+        self.status_color = color
+        self.status_icon = icon
+        self.title_text = record.get("title") or record.get("url") or "Untitled"
+
+        meta = record.get("meta") or {}
+        ts = record.get("created_at")
+        date_str = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M") if ts else ""
+        parts = [date_str, f"{record.get('thread_count', 1)}T"]
+        already_exists = bool(
+            meta.get("already_exists") or meta.get("already_exist")
+        )
+        if already_exists:
+            parts.append("ALREADY EXISTS")
+        else:
+            if meta.get("total_time"):
+                parts.append(f"{meta['total_time']:.1f}s")
+            if meta.get("avg_speed"):
+                parts.append(f"{meta['avg_speed'] / MB:.2f} MB/s")
+        if meta.get("error"):
+            parts.append(str(meta["error"])[:40])
+        self.meta_text = "  •  ".join(p for p in parts if p)
+
+    def on_retry(self):
+        self.retry_callback(self.record)
+
+    def on_delete(self):
+        self.delete_callback(self)
+
+
+class DownloadCard(MDCard):
+    filename = StringProperty("Preparing...")
+    engine_name = StringProperty("idm")
+    engine_badge = StringProperty("[IDM]")
+    status_badge = StringProperty("PROBING")
+    status_color = ListProperty([0.95, 0.78, 0.25, 1])
+    status_icon = StringProperty("magnify")
+    progress = NumericProperty(0)
+    detail_text = StringProperty("Waiting to connect...")
+    is_paused = BooleanProperty(False)
+    is_finished = BooleanProperty(False)
+    expanded = BooleanProperty(False)
+
+    def __init__(
+        self,
+        item: dict,
+        router: DownloadRouter,
+        config_db: ConfigDB,
+        remove_callback,
+        **kwargs,
+    ):
+        super().__init__(**kwargs)
+        self.item = item
+        self.router = router
+        self.config_db = config_db
+        self.remove_callback = remove_callback
+        self.task_id: Optional[str] = None
+        self._thread_rows: Dict[int, ThreadRow] = {}
+
+        self.engine_name = router.choose_engine(item)
+        self.engine_badge = f"[{self.engine_name.upper()}]"
+        self.filename = (
+            item.get("filename")
+            or item.get("title")
+            or os.path.basename(urlparse(item["url"]).path)
+            or "Preparing..."
+        )
+
+    def toggle_expand(self):
+        self.expanded = not self.expanded
+        Clock.schedule_once(lambda dt: self._refresh_layout(), 0)
+
+    def _refresh_layout(self):
+        panel = self.ids.thread_panel
+        rows_box = self.ids.thread_rows_box
+        if self.expanded:
+            rows_box.do_layout()
+            panel.opacity = 1
+            panel.disabled = False
+            panel.do_layout()
+            panel.height = panel.minimum_height
+        else:
+            panel.opacity = 0
+            panel.disabled = True
+            panel.height = 0
+        self.do_layout()
+        if self.parent:
+            Clock.schedule_once(lambda dt: self.parent.do_layout(), 0)
+
+    def _apply_thread_stats(self, snapshot: dict):
+        box = self.ids.thread_rows_box
+        for tid in sorted(snapshot.keys()):
+            info = snapshot[tid]
+            label = info.get("label") or f"Thread {tid}"
+            row = self._thread_rows.get(tid)
+            if row is None:
+                row = ThreadRow(thread_label=label)
+                self._thread_rows[tid] = row
+                box.add_widget(row)
+            else:
+                row.thread_label = label
+
+            dl_mb = info.get("downloaded", 0) / MB
+            tot_mb = info.get("total", 0) / MB if info.get("total") else 0.0
+            row.bytes_text = f"{dl_mb:.2f} / {tot_mb:.2f} MB"
+            row.time_text = f"{info.get('elapsed', 0.0):.1f}s"
+            row.speed_text = f"{info.get('speed', 0.0):.2f} MB/s"
+            row.retry_text = str(info.get("retries", 0))
+            row.has_retries = info.get("retries", 0) > 0
+            row.status_text = str(info.get("status", ""))
+
+            st = row.status_text.lower()
+            if st == "done" or st.endswith("s"):
+                row.status_color = [0.22, 0.82, 0.48, 1]
+            elif st == "error":
+                row.status_color = [0.95, 0.30, 0.34, 1]
+            elif "merging" in st:
+                row.status_color = [0.75, 0.50, 0.98, 1]
+            elif "429" in st or "retry" in st:
+                row.status_color = [0.95, 0.65, 0.25, 1]
+            else:
+                row.status_color = [0.35, 0.72, 0.98, 1]
+
+        box.do_layout()
+        if self.expanded:
+            Clock.schedule_once(lambda dt: self._refresh_layout(), 0)
+
+    def apply_unified_progress(self, data: dict):
+        if data.get("filename"):
+            self.filename = data["filename"]
+
+        if data.get("thread_stats"):
+            self._apply_thread_stats(data["thread_stats"])
+
+        status = data.get("status", "downloading")
+        color, icon = STATUS_META.get(status, ([0.9, 0.9, 0.9, 1], "file-outline"))
+        self.status_badge = status.upper()
+        self.status_color = color
+        self.status_icon = icon
+
+        pct = float(data.get("percent") or 0.0)
+        dl_mb = (data.get("downloaded_bytes") or 0) / MB
+        tot_mb = (data.get("total_bytes") or 0) / MB
+        speed_mb_s = (data.get("speed_bps") or 0) / MB
+
+        if status == "downloading":
+            self.is_paused = False
+            self.is_finished = False
+            self.progress = pct
+            frag = data.get("fragment")
+            tot_frags = data.get("total_fragments")
+            if frag and tot_frags:
+                self.detail_text = (
+                    f"{pct:.1f}%  •  {speed_mb_s:.2f} MB/s  •  Frag {frag}/{tot_frags}"
+                )
+            elif tot_mb > 0:
+                self.detail_text = (
+                    f"{dl_mb:.2f} / {tot_mb:.2f} MB  •  {pct:.1f}%  •  {speed_mb_s:.2f} MB/s"
+                )
+            else:
+                self.detail_text = f"{dl_mb:.2f} MB  •  {speed_mb_s:.2f} MB/s"
+        elif status == "merging":
+            self.progress = 100
+            self.detail_text = "Merging audio & video..."
+        elif status == "paused":
+            self.is_paused = True
+            self.detail_text = "Paused"
+        elif status in ("finished", "completed"):
+            self.is_finished = True
+            self.is_paused = False
+            self.progress = 100
+            if data.get("already_exists"):
+                self.detail_text = f"Already exists  •  {self.filename}"
+                return
+            total_time = data.get("total_time")
+            merge_time = data.get("merge_time", 0.0)
+            parts = [f"Completed  •  {self.filename}"]
+            if total_time:
+                parts.append(f"Total: {total_time:.1f}s")
+            if speed_mb_s > 0:
+                parts.append(f"Avg: {speed_mb_s:.2f} MB/s")
+            if merge_time and merge_time > 0:
+                parts.append(f"Merge: {merge_time:.1f}s")
+            self.detail_text = "  •  ".join(parts)
+        elif status == "cancelled":
+            self.is_finished = True
+            self.is_paused = False
+            self.detail_text = "Cancelled"
+        elif status == "error":
+            self.is_finished = True
+            self.is_paused = False
+            self.detail_text = data.get("error") or "Download failed"
+        elif status == "queued":
+            self.is_paused = False
+            self.is_finished = False
+            self.progress = 0
+            pos = data.get("queue_pos")
+            self.detail_text = (
+                f"Queued (position #{pos}) - waiting for free slot..."
+                if pos
+                else "Queued - waiting..."
+            )
+
+    def on_toggle_pause(self):
+        if not self.task_id or self.is_finished:
+            return
+        if self.engine_name == "yt-dlp":
+            app = MDApp.get_running_app()
+            if app and hasattr(app, "_notify"):
+                app._notify("Pause/resume is not supported for yt-dlp streams.")
+            return
+        if self.is_paused:
+            self.task_id = self.router.start_download(self.item, task_id=self.task_id)
+            self.is_paused = False
+        else:
+            self.router.pause(self.task_id)
+
+    def on_cancel_or_remove(self):
+        if self.is_finished or platform == "android":
+            self.remove_callback(self)
+            return
+        if self.task_id:
+            cancelled = self.router.cancel(self.task_id)
+            if cancelled or self.engine_name == "yt-dlp":
+                self.is_finished = True
+                self.remove_callback(self)
+        else:
+            self.remove_callback(self)
+
+
+class SettingsContent(MDBoxLayout):
+    pass
+
+
+class PyIDMApp(MDApp):
+    settings_dialog: Optional[MDDialog] = None
+    sniffer_dialog: Optional[MDDialog] = None
+
+    def copy_log_path(self):
+        log_file = get_log_dir() / "pyidm.log"
+        Clipboard.copy(str(log_file))
+        self._notify("Log path copied to clipboard.")
+
+    def build(self):
+        self.title = "PyIDM Manager"
+
+        if platform != "android":
+            icon_path = resource_path("assets", "icon_512.png")
+            if os.path.exists(icon_path):
+                self.icon = icon_path
+                Window.set_icon(icon_path)
+
+        self._window_minimized = False
+        self._window_focused = True
+        self._notified_tasks = set()
+
+        Window.bind(
+            on_minimize=lambda *a: setattr(self, "_window_minimized", True),
+            on_restore=lambda *a: setattr(self, "_window_minimized", False),
+            focus=lambda inst, val: setattr(self, "_window_focused", bool(val)),
+        )
+
+        self.theme_cls.theme_style = "Dark"
+        self.theme_cls.primary_palette = "Blue"
+        self.theme_cls.accent_palette = "Teal"
+
+        db_path = get_default_db_path()
+        self.config_db = get_config_db(db_path)
+        log.info("App using ConfigDB at %s", self.config_db.db_path)
+
+        self.cards: Dict[str, DownloadCard] = {}
+        self.router = DownloadRouter(
+            config_db=self.config_db,
+            on_progress=self._on_router_progress_bg,
+        )
+        self._sniffer = None
+        self._sniffer_content: Optional[SnifferContent] = None
+        self._seen_sniffed_urls = set()
+        self._sniffed_by_title = {}
+        self._history_offset = 0
+        self._filter_status = None
+        self._filter_engine = None
+        self._filter_start_ts = None
+        self._filter_end_ts = None
+        self._filter_oldest_first = False
+        self._active_menu = None
+
+        return Builder.load_file(resource_path("ui", "main.kv"))
+
+    def on_start(self):
+        self._ensure_output_dir()
+
+    def _ensure_output_dir(self) -> bool:
+        out_dir = (self.config_db.get("output_dir") or "").strip()
+        if not out_dir or not os.path.isdir(out_dir):
+            self.open_settings_dialog(
+                error_msg="Please select a valid download folder to continue."
+            )
+            return False
+        return True
+
+    def _notify(self, text: str):
+        Snackbar(
+            MDLabel(
+                text=text,
+                theme_text_color="Custom",
+                text_color=(1, 1, 1, 1),
+            ),
+            snackbar_x="10dp",
+            snackbar_y="10dp",
+            size_hint_x=0.95,
+        ).open()
+
+    def _send_os_notification(self, title: str, message: str):
+        """Send a native OS notification in a background thread."""
+        icon = (
+            resource_path("assets", "icon.ico")
+            if sys.platform == "win32"
+            else resource_path("assets", "icon_512.png")
+        )
+        icon_arg = icon if os.path.exists(icon) else ""
+
+        def _dispatch():
+            try:
+                notification.notify(
+                    title=title,
+                    message=message[:250],
+                    app_name="PyIDM Manager",
+                    app_icon=icon_arg,
+                    timeout=6,
+                )
+            except Exception as exc:
+                log_exception("OS notification failed", exc)
+
+        threading.Thread(target=_dispatch, name="notify", daemon=True).start()
+
+    def _show_download_popup(self, title: str, message: str):
+        """Show an in-app popup dialog."""
+        dialog = MDDialog(
+            title=title,
+            text=message,
+            buttons=[
+                MDRaisedButton(
+                    text="OK",
+                    on_release=lambda x: dialog.dismiss(),
+                )
+            ],
+        )
+        dialog.open()
+
+    # ------------------------------------------------------------------
+    # Screen Navigation & History Pagination
+    # ------------------------------------------------------------------
+    def toggle_screen(self):
+        sm = self.root.ids.screen_manager
+        bar = self.root.ids.top_bar
+        if sm.current == "active":
+            sm.current = "history"
+            bar.title = "Download History"
+            bar.right_action_items = [
+                ["arrow-left", lambda x: self.toggle_screen()],
+                ["cog", lambda x: self.open_settings_dialog()],
+            ]
+            self.load_history(reset=True)
+        else:
+            sm.current = "active"
+            bar.title = "PyIDM Manager"
+            bar.right_action_items = [
+                ["history", lambda x: self.toggle_screen()],
+                ["cog", lambda x: self.open_settings_dialog()],
+            ]
+
+    def _show_dropdown(self, caller, items):
+        if self._active_menu:
+            self._active_menu.dismiss()
+        self._active_menu = MDDropdownMenu(
+            caller=caller,
+            items=items,
+            width_mult=3,
+        )
+        self._active_menu.open()
+
+    def open_history_status_menu(self, caller):
+        options = [
+            ("All", None),
+            ("Done", "done"),
+            ("Downloading", "downloading"),
+            ("Pending", "pending"),
+            ("Failed", "failed"),
+            ("Cancelled", "cancelled"),
+        ]
+
+        def _pick(label, val):
+            self._filter_status = val
+            caller.text = f"Status: {label}"
+            self._active_menu.dismiss()
+            self.load_history(reset=True)
+
+        items = [
+            {
+                "text": lbl,
+                "viewclass": "OneLineListItem",
+                "on_release": lambda label=lbl, value=val: _pick(label, value),
+            }
+            for lbl, val in options
+        ]
+        self._show_dropdown(caller, items)
+
+    def open_history_engine_menu(self, caller):
+        options = [("All", None), ("IDM", "idm"), ("yt-dlp", "yt-dlp")]
+
+        def _pick(label, val):
+            self._filter_engine = val
+            caller.text = f"Engine: {label}"
+            self._active_menu.dismiss()
+            self.load_history(reset=True)
+
+        items = [
+            {
+                "text": lbl,
+                "viewclass": "OneLineListItem",
+                "on_release": lambda label=lbl, value=val: _pick(label, value),
+            }
+            for lbl, val in options
+        ]
+        self._show_dropdown(caller, items)
+
+    def open_history_sort_menu(self, caller):
+        options = [("Newest", False), ("Oldest", True)]
+
+        def _pick(label, oldest):
+            self._filter_oldest_first = oldest
+            caller.text = f"Sort: {label}"
+            self._active_menu.dismiss()
+            self.load_history(reset=True)
+
+        items = [
+            {
+                "text": lbl,
+                "viewclass": "OneLineListItem",
+                "on_release": lambda label=lbl, old=oldest: _pick(label, old),
+            }
+            for lbl, oldest in options
+        ]
+        self._show_dropdown(caller, items)
+
+    def open_history_date_menu(self, caller):
+        def _set_preset(label, days):
+            self._active_menu.dismiss()
+            if days is None:
+                self._filter_start_ts = None
+                self._filter_end_ts = None
+            else:
+                now = datetime.now()
+                start = (now - timedelta(days=days)).replace(
+                    hour=0, minute=0, second=0, microsecond=0
+                )
+                self._filter_start_ts = start.timestamp()
+                self._filter_end_ts = now.timestamp()
+            caller.text = f"Date: {label}"
+            self.load_history(reset=True)
+
+        def _open_picker():
+            self._active_menu.dismiss()
+            picker = MDDatePicker(mode="range")
+            picker.bind(
+                on_save=lambda inst, value, date_range: self._on_date_range_picked(
+                    caller, date_range
+                )
+            )
+            picker.open()
+
+        items = [
+            {
+                "text": "All time",
+                "viewclass": "OneLineListItem",
+                "on_release": lambda: _set_preset("All", None),
+            },
+            {
+                "text": "Today",
+                "viewclass": "OneLineListItem",
+                "on_release": lambda: _set_preset("Today", 0),
+            },
+            {
+                "text": "Last 7 days",
+                "viewclass": "OneLineListItem",
+                "on_release": lambda: _set_preset("7d", 7),
+            },
+            {
+                "text": "Last 30 days",
+                "viewclass": "OneLineListItem",
+                "on_release": lambda: _set_preset("30d", 30),
+            },
+            {
+                "text": "Custom range...",
+                "viewclass": "OneLineListItem",
+                "on_release": _open_picker,
+            },
+        ]
+        self._show_dropdown(caller, items)
+
+    def _on_date_range_picked(self, caller, date_range):
+        if not date_range:
+            return
+        start_date = date_range[0]
+        end_date = date_range[-1]
+        start_dt = datetime(start_date.year, start_date.month, start_date.day, 0, 0, 0)
+        end_dt = datetime(end_date.year, end_date.month, end_date.day, 23, 59, 59)
+        self._filter_start_ts = start_dt.timestamp()
+        self._filter_end_ts = end_dt.timestamp()
+        caller.text = f"{start_date.strftime('%b %d')} – {end_date.strftime('%b %d')}"
+        self.load_history(reset=True)
+
+    def reset_history_filters(self):
+        self._filter_status = None
+        self._filter_engine = None
+        self._filter_start_ts = None
+        self._filter_end_ts = None
+        self._filter_oldest_first = False
+        self.root.ids.history_search.text = ""
+        self.root.ids.history_threads.text = ""
+        self.root.ids.history_status_btn.text = "Status: All"
+        self.root.ids.history_engine_btn.text = "Engine: All"
+        self.root.ids.history_date_btn.text = "Date: All"
+        self.root.ids.history_sort_btn.text = "Sort: Newest"
+        self.load_history(reset=True)
+
+    def load_history(self, reset: bool = True):
+        box = self.root.ids.history_list
+        load_more_btn = self.root.ids.load_more_btn
+
+        if reset:
+            self._history_offset = 0
+            box.clear_widgets()
+
+        search = self.root.ids.history_search.text.strip() or None
+        raw_threads = self.root.ids.history_threads.text.strip()
+        thread_count = int(raw_threads) if raw_threads.isdigit() else None
+
+        rows = self.config_db.get_downloads(
+            status=self._filter_status,
+            thread_count=thread_count,
+            engine=self._filter_engine,
+            start_ts=self._filter_start_ts,
+            end_ts=self._filter_end_ts,
+            search=search,
+            limit=HISTORY_PAGE_SIZE,
+            offset=self._history_offset,
+            oldest_first=self._filter_oldest_first,
+        )
+
+        has_filters = any([
+            search,
+            self._filter_status,
+            self._filter_engine,
+            self._filter_start_ts is not None,
+            self._filter_end_ts is not None,
+            thread_count is not None,
+        ])
+
+        if reset and not rows:
+            empty_msg = (
+                "No downloads match your filters."
+                if has_filters
+                else "No download history yet."
+            )
+            box.add_widget(
+                MDLabel(
+                    text=empty_msg,
+                    halign="center",
+                    theme_text_color="Secondary",
+                    font_style="Body2",
+                    size_hint_y=None,
+                    height="64dp",
+                )
+            )
+            load_more_btn.opacity = 0
+            load_more_btn.disabled = True
+            return
+
+        for rec in rows:
+            box.add_widget(
+                HistoryRow(
+                    record=rec,
+                    retry_callback=self._on_retry_history,
+                    delete_callback=self._on_delete_history,
+                )
+            )
+
+        self._history_offset += len(rows)
+        has_more = len(rows) == HISTORY_PAGE_SIZE
+        load_more_btn.opacity = 1 if has_more else 0
+        load_more_btn.disabled = not has_more
+
+    def _on_retry_history(self, record: dict):
+        if not self._ensure_output_dir():
+            return
+        meta = record.get("meta") or {}
+        item = {
+            "url": record["url"],
+            "title": record.get("title") or "",
+            "filename": meta.get("filename") or record.get("title") or "",
+            "kind": meta.get("kind", "DIRECT_URL"),
+            "headers": meta.get("headers") or {},
+            "format_selector": meta.get("format_selector"),
+        }
+        self.start_item_download(item)
+
+    def _on_delete_history(self, row: HistoryRow):
+        self.config_db.delete_download(row.record["task_id"])
+        self.root.ids.history_list.remove_widget(row)
+
+    # ------------------------------------------------------------------
+    # Unified Progress Handler (Background Thread -> UI Thread)
+    # ------------------------------------------------------------------
+    def _on_router_progress_bg(self, data: dict):
+        Clock.schedule_once(lambda dt, d=data: self._apply_router_progress(d))
+
+    def _apply_router_progress(self, data: dict):
+        tid = data.get("task_id")
+        card = self.cards.get(tid)
+        if card:
+            card.apply_unified_progress(data)
+
+        status = data.get("status")
+        if tid and status in ("finished", "completed", "error") and tid not in self._notified_tasks:
+            self._notified_tasks.add(tid)
+            fname = data.get("filename") or (card.filename if card else "Download")
+
+            if status == "error":
+                title = "Download Failed"
+                err_text = data.get("error") or "An error occurred."
+                msg = f"{fname}\n{err_text}"
+                log.error("Download failed for task_id=%s file=%s: %s", tid, fname, err_text)
+            else:
+                title = "Download Complete"
+                msg = f"{fname} finished downloading."
+                log.info("Download completed for task_id=%s file=%s", tid, fname)
+
+            try:
+                self._show_download_popup(title, msg)
+            except Exception as exc:
+                log_exception(f"Popup failed for {tid}", exc)
+
+            if self._window_minimized or not self._window_focused:
+                try:
+                    self._send_os_notification(title, msg)
+                except Exception as exc:
+                    log_exception(f"OS notification failed for {tid}", exc)
+
+    # ------------------------------------------------------------------
+    # Adding & Removing Downloads
+    # ------------------------------------------------------------------
+    def add_download(self, raw_url: str):
+        if not self._ensure_output_dir():
+            return
+
+        url = (raw_url or "").strip()
+        if not url.startswith(("http://", "https://")):
+            self._notify("Please enter a valid http:// or https:// URL.")
+            return
+
+        item = {
+            "url": url,
+            "kind": "DIRECT_URL",
+            "title": os.path.basename(urlparse(url).path) or "",
+            "headers": {},
+        }
+        self.start_item_download(item)
+        self.root.ids.url_input.text = ""
+
+    def start_item_download(self, item: dict):
+        if not self._ensure_output_dir():
+            return
+
+        if self.root and "screen_manager" in self.root.ids:
+            sm = self.root.ids.screen_manager
+            if sm.current != "active":
+                sm.current = "active"
+                bar = self.root.ids.top_bar
+                bar.title = "PyIDM Manager"
+                bar.right_action_items = [
+                    ["history", lambda x: self.toggle_screen()],
+                    ["cog", lambda x: self.open_settings_dialog()],
+                ]
+
+        card = DownloadCard(
+            item=item,
+            router=self.router,
+            config_db=self.config_db,
+            remove_callback=self.remove_card,
+        )
+        download_list = self.root.ids.download_list
+        download_list.add_widget(card, index=0)
+
+        scroll = download_list.parent
+        if scroll is not None and (
+            isinstance(scroll, MDScrollView) or hasattr(scroll, "scroll_y")
+        ):
+            Clock.schedule_once(lambda dt: setattr(scroll, "scroll_y", 1.0), 0)
+
+        if platform == "android":
+            output_dir = (self.config_db.get("output_dir") or "").strip()
+            start_android_download_service(
+                url=item["url"],
+                db_path=self.config_db.db_path,
+                output_dir=output_dir,
+            )
+            card.apply_unified_progress({
+                "status": "downloading",
+                "filename": card.filename,
+                "percent": 0,
+            })
+            return
+
+        tid = self.router.start_download(item)
+        card.task_id = tid
+        self.cards[tid] = card
+        log.info("Started download card task_id=%s engine=%s", tid, card.engine_name)
+
+    def remove_card(self, card: DownloadCard):
+        if card.task_id and card.task_id in self.cards:
+            self.cards.pop(card.task_id, None)
+        self.root.ids.download_list.remove_widget(card)
+
+    # ------------------------------------------------------------------
+    # Live Playwright Sniffer Dialog (Desktop)
+    # ------------------------------------------------------------------
+    def open_sniffer_dialog(self, raw_url: str):
+        if platform == "android":
+            self._notify("Live browser sniffing is desktop-only.")
+            return
+
+        url = (raw_url or "").strip()
+        if not url.startswith(("http://", "https://")):
+            self._notify("Enter a webpage URL to sniff.")
+            return
+
+        self._stop_sniffer()
+        self._seen_sniffed_urls = set()
+        self._sniffed_by_title = {}
+        self._sniffer_content = SnifferContent()
+
+        self.sniffer_dialog = MDDialog(
+            title="Live Sniffer",
+            type="custom",
+            content_cls=self._sniffer_content,
+            buttons=[
+                MDFlatButton(
+                    text="CLOSE",
+                    on_release=lambda x: self._close_sniffer_dialog(),
+                ),
+            ],
+        )
+        self.sniffer_dialog.open()
+
+        self._sniffer = LiveSniffer(
+            on_item_found=self._on_sniffed_item_bg,
+            on_status=self._on_sniffer_status_bg,
+        )
+        self._sniffer.start(url)
+
+    def _on_sniffer_status_bg(self, msg: str):
+        Clock.schedule_once(lambda dt, m=msg: self._update_sniffer_status(m))
+
+    def _update_sniffer_status(self, msg: str):
+        if self._sniffer_content:
+            self._sniffer_content.ids.sniffer_status.text = msg
+
+    def _on_sniffed_item_bg(self, item: dict):
+        Clock.schedule_once(lambda dt, it=item: self._add_sniffed_item(it))
+
+    def _add_sniffed_item(self, item: dict):
+        if not self._sniffer_content:
+            return
+        url = (item.get("url") or "").strip()
+        if not url or url in self._seen_sniffed_urls:
+            return
+        self._seen_sniffed_urls.add(url)
+
+        norm_title = (item.get("title") or "").strip().lower()
+        new_score = item.get("score", 0)
+        box = self._sniffer_content.ids.sniffed_list
+
+        if norm_title:
+            existing_row = self._sniffed_by_title.get(norm_title)
+            if existing_row:
+                if new_score <= existing_row.item.get("score", 0):
+                    return
+                box.remove_widget(existing_row)
+
+        engine = self.router.choose_engine(item)
+        row = SniffedItemRow(
+            item=item,
+            engine=engine,
+            pick_callback=self._on_pick_sniffed_item,
+            remove_callback=self._on_remove_sniffed_item,
+        )
+        if norm_title:
+            self._sniffed_by_title[norm_title] = row
+        box.add_widget(row, index=0)
+
+    def _on_pick_sniffed_item(self, item: dict):
+        engine = self.router.choose_engine(item)
+        if engine == "yt-dlp":
+            self._open_resolution_dialog(item)
+        else:
+            self.start_item_download(item)
+            self._notify(f"Added: {item.get('title', 'download')}")
+
+    def _on_remove_sniffed_item(self, row: SniffedItemRow):
+        if not self._sniffer_content:
+            return
+        box = self._sniffer_content.ids.sniffed_list
+        if row in box.children:
+            box.remove_widget(row)
+
+        url = (row.item.get("url") or "").strip()
+        if url:
+            self._seen_sniffed_urls.discard(url)
+
+        norm_title = (row.item.get("title") or "").strip().lower()
+        if norm_title and self._sniffed_by_title.get(norm_title) is row:
+            self._sniffed_by_title.pop(norm_title, None)
+
+    def _open_resolution_dialog(self, item: dict):
+        content = MDBoxLayout(
+            orientation="vertical",
+            spacing="10dp",
+            padding=("4dp", "8dp", "4dp", "4dp"),
+            size_hint_y=None,
+            height="300dp",
+        )
+        status_lbl = MDLabel(
+            text="Fetching available qualities...",
+            font_style="Caption",
+            theme_text_color="Secondary",
+            size_hint_y=None,
+            height="22dp",
+        )
+        content.add_widget(status_lbl)
+
+        scroll = MDScrollView(do_scroll_x=False)
+        btn_box = MDBoxLayout(
+            orientation="vertical",
+            spacing="8dp",
+            padding=("2dp", "2dp", "6dp", "4dp"),
+            adaptive_height=True,
+        )
+        scroll.add_widget(btn_box)
+        content.add_widget(scroll)
+
+        dialog = MDDialog(
+            title=f"Select Quality - {item.get('title', 'Video')[:36]}",
+            type="custom",
+            content_cls=content,
+            buttons=[
+                MDFlatButton(
+                    text="CANCEL",
+                    on_release=lambda x: dialog.dismiss(),
+                ),
+            ],
+        )
+        dialog.open()
+
+        def _fetch():
+            options = get_available_resolutions(
+                url=item["url"],
+                headers=item.get("headers"),
+            )
+            Clock.schedule_once(lambda dt: _populate(options))
+
+        def _populate(options):
+            status_lbl.text = "Choose a resolution to queue:"
+            for opt in options:
+
+                def _choose(btn, chosen=opt):
+                    dialog.dismiss()
+                    item_copy = dict(item)
+                    item_copy["format_selector"] = chosen["format"]
+                    self.start_item_download(item_copy)
+                    self._notify(
+                        f"Queued ({chosen['label']}): {item.get('title', 'Video')}"
+                    )
+
+                btn = HoverRaisedButton(
+                    text=opt["label"],
+                    size_hint_x=1,
+                    size_hint_y=None,
+                    height="38dp",
+                    on_release=_choose,
+                )
+                btn_box.add_widget(btn)
+
+        threading.Thread(target=_fetch, name="probe-res", daemon=True).start()
+
+    def _stop_sniffer(self):
+        if self._sniffer:
+            self._sniffer.stop()
+            self._sniffer = None
+
+    def _close_sniffer_dialog(self):
+        self._stop_sniffer()
+        if self.sniffer_dialog:
+            self.sniffer_dialog.dismiss()
+            self.sniffer_dialog = None
+        self._sniffer_content = None
+
+    # ------------------------------------------------------------------
+    # Settings Dialog
+    # ------------------------------------------------------------------
+    def pick_folder(self, target_field, title: str = "Select Folder"):
+        def _open_chooser():
+            try:
+                selection = filechooser.choose_dir(title=title)
+            except Exception as exc:
+                log_exception("Folder picker failed", exc)
+                err_msg = f"Folder picker unavailable: {exc}"
+                Clock.schedule_once(lambda dt, msg=err_msg: self._notify(msg))
+                return
+
+            if selection:
+                chosen_path = selection[0]
+                Clock.schedule_once(
+                    lambda dt: setattr(target_field, "text", chosen_path)
+                )
+
+        threading.Thread(target=_open_chooser, name="folder-picker", daemon=True).start()
+
+    def open_settings_dialog(self, error_msg: str = ""):
+        content = SettingsContent()
+        settings = self.config_db.get_all()
+
+        content.ids.settings_error_label.text = error_msg
+        content.ids.auto_threads_switch.active = bool(settings.get("auto_threads", True))
+        content.ids.max_threads_input.text = str(settings.get("max_threads", 8))
+        content.ids.timeout_input.text = str(settings.get("timeout", 30))
+        content.ids.max_retries_input.text = str(settings.get("max_retries", 5))
+        content.ids.max_concurrent_input.text = str(
+            settings.get("max_concurrent_downloads", 3)
+        )
+        content.ids.concurrent_fragments_input.text = str(
+            settings.get("concurrent_fragments", 8)
+        )
+
+        ffmpeg_val = str(settings.get("ffmpeg_location", "")).strip()
+        output_val = str(settings.get("output_dir", "")).strip()
+        content.ids.ffmpeg_location_input.text = ffmpeg_val or "Empty"
+        content.ids.output_dir_input.text = output_val or "Empty"
+
+        self.settings_dialog = MDDialog(
+            title="Downloader Settings",
+            type="custom",
+            content_cls=content,
+            buttons=[
+                MDFlatButton(
+                    text="CANCEL",
+                    on_release=lambda x: self.settings_dialog.dismiss(),
+                ),
+                MDRaisedButton(
+                    text="SAVE",
+                    on_release=lambda x: self._save_settings(content),
+                ),
+            ],
+        )
+        self.settings_dialog.open()
+
+    def _save_settings(self, content: SettingsContent):
+        raw_output = content.ids.output_dir_input.text.strip()
+        output_dir = "" if raw_output == "Empty" else raw_output
+        if not output_dir or not os.path.isdir(output_dir):
+            content.ids.settings_error_label.text = (
+                "Please select a valid download folder before saving."
+            )
+            return
+
+        auto_threads = content.ids.auto_threads_switch.active
+        try:
+            max_threads = max(1, min(16, int(content.ids.max_threads_input.text or 8)))
+        except ValueError:
+            max_threads = 8
+        try:
+            timeout = max(5, min(300, int(content.ids.timeout_input.text or 30)))
+        except ValueError:
+            timeout = 30
+        try:
+            max_retries = max(1, min(20, int(content.ids.max_retries_input.text or 5)))
+        except ValueError:
+            max_retries = 5
+        try:
+            max_conc = max(1, min(10, int(content.ids.max_concurrent_input.text or 3)))
+        except ValueError:
+            max_conc = 3
+        try:
+            concurrent_fragments = max(
+                1, min(16, int(content.ids.concurrent_fragments_input.text or 8))
+            )
+        except ValueError:
+            concurrent_fragments = 8
+
+        raw_ffmpeg = content.ids.ffmpeg_location_input.text.strip()
+        ffmpeg_location = "" if raw_ffmpeg == "Empty" else raw_ffmpeg
+
+        self.config_db.set("auto_threads", auto_threads)
+        self.config_db.set("max_threads", max_threads)
+        self.config_db.set("timeout", timeout)
+        self.config_db.set("max_retries", max_retries)
+        self.config_db.set("max_concurrent_downloads", max_conc)
+        self.config_db.set("concurrent_fragments", concurrent_fragments)
+        self.config_db.set("ffmpeg_location", ffmpeg_location)
+        self.config_db.set("output_dir", output_dir)
+
+        log.info("Saved settings output_dir=%s max_concurrent=%d", output_dir, max_conc)
+        self.settings_dialog.dismiss()
+        self._notify("Settings saved.")
+
+    def on_stop(self):
+        log.info("App stopping; stopping sniffer if active")
+        self._stop_sniffer()
