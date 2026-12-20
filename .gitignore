@@ -1,0 +1,54 @@
+# Build, Packaging & Bundled Binaries
+bin/
+build/
+dist/
+Output/
+*.AppImage
+*.dmg
+
+# Python Bytecode & Caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+
+# Virtual Environments
+.venv/
+venv/
+env/
+ENV/
+
+# Testing & Linting Caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local Databases, Logs & Downloads
+*.db
+*.sqlite*
+*.sqlite3*
+*.log*
+logs/
+
+# Environment Variables & Secrets
+.env
+.env.*
+!.env.example
+
+# IDEs & Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS-Generated Files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Extras
+downloads/
