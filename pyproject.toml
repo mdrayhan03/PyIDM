@@ -1,0 +1,45 @@
+[tool.poetry]
+name = "pyidm"
+version = "0.1.0"
+description = "Cross-platform IDM-inspired multi-threaded download manager"
+authors = ["mdrayhan03 <phylosopherhossain2022@gmail.com>"]
+
+readme = "README.md"
+package-mode = false
+
+[tool.poetry.dependencies]
+python = ">=3.11,<3.13"
+requests = "^2.32.0"
+kivy = "^2.3.0"
+kivymd = "1.2.0"
+playwright = "^1.66.0"
+yt-dlp = "^2026.12.12"
+plyer = "^2.1.0"
+yt-dlp-ejs = "^0.9.0"
+
+[tool.poetry.group.dev.dependencies]
+pyinstaller = "^6.10.0"
+ruff = "^0.8.0"
+pytest = "^8.3.0"
+pillow = "^11.0.0"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+exclude = [".venv", "build", "dist", ".buildozer"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# main.py sets Windows DPI & KIVY_METRICS_DENSITY before importing Kivy
+"main.py" = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
