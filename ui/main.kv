@@ -1,0 +1,727 @@
+#:import dp kivy.metrics.dp
+#:import Window kivy.core.window.Window
+
+# Reusable hover + press + hand-cursor icon button (no detached ripple)
+<HoverIconButton>:
+    ripple_alpha: 0
+    canvas.before:
+        Color:
+            rgba: (1, 1, 1, 0.16) if (self.state == "down" and not self.disabled) else ((1, 1, 1, 0.08) if (self.hovering and not self.disabled) else (0, 0, 0, 0))
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(18)]
+
+<ThreadRow>:
+    orientation: "horizontal"
+    size_hint_y: None
+    height: dp(28)
+    spacing: dp(6)
+    padding: [dp(6), dp(2)]
+
+    MDLabel:
+        text: root.thread_label
+        font_style: "Caption"
+        bold: True
+        size_hint_x: 0.16
+        theme_text_color: "Custom"
+        text_color: 0.80, 0.85, 0.94, 1
+
+    MDLabel:
+        text: root.bytes_text
+        font_style: "Caption"
+        size_hint_x: 0.28
+        theme_text_color: "Secondary"
+
+    MDLabel:
+        text: root.time_text
+        font_style: "Caption"
+        size_hint_x: 0.14
+        theme_text_color: "Secondary"
+
+    MDLabel:
+        text: root.speed_text
+        font_style: "Caption"
+        size_hint_x: 0.16
+        theme_text_color: "Custom"
+        text_color: 0.38, 0.78, 0.98, 1
+
+    MDLabel:
+        text: root.retry_text
+        font_style: "Caption"
+        size_hint_x: 0.12
+        theme_text_color: "Custom"
+        text_color: [0.95, 0.65, 0.25, 1] if root.has_retries else [0.60, 0.65, 0.72, 1]
+
+    MDLabel:
+        text: root.status_text
+        font_style: "Caption"
+        halign: "right"
+        size_hint_x: 0.14
+        theme_text_color: "Custom"
+        text_color: root.status_color
+
+
+<SniffedItemRow>:
+    orientation: "horizontal"
+    size_hint_y: None
+    height: dp(72)
+    padding: [dp(8), dp(6)]
+    spacing: dp(10)
+    radius: [dp(8)]
+    md_bg_color: 0.14, 0.16, 0.20, 1
+
+    AsyncImage:
+        source: root.poster_url
+        size_hint_x: None
+        width: dp(88) if root.poster_url else 0
+        opacity: 1 if root.poster_url else 0
+        fit_mode: "contain"
+        pos_hint: {"center_y": 0.5}
+
+    MDBoxLayout:
+        orientation: "vertical"
+        spacing: dp(2)
+        pos_hint: {"center_y": 0.5}
+
+        MDLabel:
+            text: root.title_text
+            bold: True
+            font_style: "Body2"
+            shorten: True
+            shorten_from: "right"
+
+        MDLabel:
+            text: root.meta_text
+            font_style: "Caption"
+            theme_text_color: "Secondary"
+            shorten: True
+
+    MDBoxLayout:
+        orientation: "horizontal"
+        adaptive_width: True
+        spacing: dp(4)
+        pos_hint: {"center_y": 0.5}
+
+        HoverIconButton:
+            icon: "check-circle" if root.is_picked else "download"
+            disabled: root.is_picked
+            theme_text_color: "Custom"
+            text_color: (0.25, 0.85, 0.52, 1) if root.is_picked else ((0.35, 0.78, 1, 1) if self.hovering else (0.13, 0.59, 0.95, 1))
+            on_release: root.on_pick()
+
+        HoverIconButton:
+            icon: "trash-can-outline"
+            theme_text_color: "Custom"
+            text_color: (1, 0.45, 0.48, 1) if self.hovering else (0.85, 0.35, 0.38, 1)
+            on_release: root.on_remove()
+
+
+<SnifferContent>:
+    orientation: "vertical"
+    size_hint_y: None
+    height: dp(340)
+    spacing: dp(8)
+    padding: [dp(2), dp(6), dp(2), 0]
+
+    MDLabel:
+        id: sniffer_status
+        text: "Waiting for browser..."
+        font_style: "Caption"
+        theme_text_color: "Secondary"
+        size_hint_y: None
+        height: dp(22)
+
+    MDScrollView:
+        do_scroll_x: False
+
+        MDBoxLayout:
+            id: sniffed_list
+            orientation: "vertical"
+            adaptive_height: True
+            spacing: dp(6)
+
+
+<HistoryRow>:
+    orientation: "horizontal"
+    size_hint_y: None
+    height: dp(68)
+    padding: [dp(12), dp(8)]
+    spacing: dp(10)
+    radius: [dp(10)]
+    md_bg_color: 0.118, 0.133, 0.169, 1
+    line_color: 0.20, 0.23, 0.29, 1
+    line_width: 1
+
+    MDIcon:
+        icon: root.status_icon
+        theme_text_color: "Custom"
+        text_color: root.status_color
+        size_hint_x: None
+        width: dp(24)
+        pos_hint: {"center_y": 0.5}
+
+    MDBoxLayout:
+        orientation: "vertical"
+        spacing: dp(2)
+        pos_hint: {"center_y": 0.5}
+
+        MDLabel:
+            text: root.title_text
+            bold: True
+            font_style: "Body2"
+            shorten: True
+            shorten_from: "right"
+
+        MDLabel:
+            text: root.meta_text
+            font_style: "Caption"
+            theme_text_color: "Secondary"
+            shorten: True
+
+    MDLabel:
+        text: root.status_badge
+        size_hint_x: None
+        width: dp(84)
+        halign: "center"
+        font_style: "Overline"
+        bold: True
+        theme_text_color: "Custom"
+        text_color: root.status_color
+        pos_hint: {"center_y": 0.5}
+
+    MDBoxLayout:
+        orientation: "horizontal"
+        adaptive_width: True
+        spacing: dp(2)
+        pos_hint: {"center_y": 0.5}
+
+        HoverIconButton:
+            icon: "refresh"
+            theme_text_color: "Custom"
+            text_color: (0.45, 0.80, 1, 1) if self.hovering else (0.35, 0.72, 0.98, 1)
+            on_release: root.on_retry()
+
+        HoverIconButton:
+            icon: "trash-can-outline"
+            theme_text_color: "Custom"
+            text_color: (1, 0.50, 0.52, 1) if self.hovering else (0.85, 0.35, 0.38, 1)
+            on_release: root.on_delete()
+
+
+<DownloadCard>:
+    orientation: "vertical"
+    size_hint_y: None
+    height: self.minimum_height
+    padding: dp(14)
+    spacing: dp(8)
+    radius: [dp(12)]
+    elevation: 2
+    md_bg_color: 0.118, 0.133, 0.169, 1
+    line_color: 0.20, 0.23, 0.29, 1
+    line_width: 1
+
+    # Row 1: Icon + Filename + Engine Tag + Status Badge
+    MDBoxLayout:
+        adaptive_height: True
+        spacing: dp(8)
+
+        MDIcon:
+            icon: root.status_icon
+            theme_text_color: "Custom"
+            text_color: root.status_color
+            size_hint_x: None
+            width: dp(24)
+
+        MDLabel:
+            text: root.filename
+            bold: True
+            font_style: "Subtitle1"
+            shorten: True
+            shorten_from: "right"
+
+        MDLabel:
+            text: root.engine_badge
+            size_hint_x: None
+            width: dp(58)
+            halign: "center"
+            font_style: "Overline"
+            bold: True
+            theme_text_color: "Custom"
+            text_color: 0.65, 0.72, 0.85, 1
+
+        MDLabel:
+            text: root.status_badge
+            size_hint_x: None
+            width: dp(96)
+            halign: "right"
+            font_style: "Caption"
+            bold: True
+            theme_text_color: "Custom"
+            text_color: root.status_color
+
+    # Row 2: Progress Bar
+    MDProgressBar:
+        value: root.progress
+        size_hint_y: None
+        height: dp(6)
+        color: root.status_color
+
+    # Row 3: Summary Details + Action Buttons + Dropdown Toggle
+    MDBoxLayout:
+        adaptive_height: True
+        spacing: dp(4)
+
+        MDLabel:
+            text: root.detail_text
+            font_style: "Caption"
+            theme_text_color: "Secondary"
+            shorten: True
+            valign: "middle"
+
+        HoverIconButton:
+            icon: "chevron-up" if root.expanded else "chevron-down"
+            theme_text_color: "Custom"
+            text_color: (0.95, 0.97, 1, 1) if self.hovering else (0.72, 0.76, 0.84, 1)
+            on_release: root.toggle_expand()
+
+        HoverIconButton:
+            icon: "play" if root.is_paused else "pause"
+            disabled: root.is_finished or root.engine_name == "yt-dlp"
+            opacity: 0.30 if (root.is_finished or root.engine_name == "yt-dlp") else 1
+            theme_text_color: "Custom"
+            text_color: (0.55, 0.82, 1, 1) if (self.hovering and not self.disabled) else (0.35, 0.72, 0.98, 1)
+            on_release: root.on_toggle_pause()
+
+        HoverIconButton:
+            icon: "delete-outline" if root.is_finished else "close-circle-outline"
+            theme_text_color: "Custom"
+            text_color: (1, 0.50, 0.52, 1) if self.hovering else (0.95, 0.35, 0.38, 1)
+            on_release: root.on_cancel_or_remove()
+
+    # Expandable Thread Details Dropdown
+    MDBoxLayout:
+        id: thread_panel
+        orientation: "vertical"
+        size_hint_y: None
+        height: self.minimum_height if root.expanded else 0
+        opacity: 1 if root.expanded else 0
+        disabled: not root.expanded
+        padding: [dp(6), dp(6), dp(6), dp(4)] if root.expanded else [0, 0, 0, 0]
+        spacing: dp(2) if root.expanded else 0
+        canvas.before:
+            Color:
+                rgba: 0.08, 0.09, 0.12, 1
+            RoundedRectangle:
+                pos: self.pos
+                size: self.size
+                radius: [dp(8)]
+
+        MDBoxLayout:
+            size_hint_y: None
+            height: dp(24)
+            spacing: dp(6)
+            padding: [dp(6), 0]
+
+            MDLabel:
+                text: "THREAD"
+                font_style: "Overline"
+                size_hint_x: 0.16
+                theme_text_color: "Hint"
+            MDLabel:
+                text: "BYTES"
+                font_style: "Overline"
+                size_hint_x: 0.28
+                theme_text_color: "Hint"
+            MDLabel:
+                text: "TIME"
+                font_style: "Overline"
+                size_hint_x: 0.14
+                theme_text_color: "Hint"
+            MDLabel:
+                text: "SPEED"
+                font_style: "Overline"
+                size_hint_x: 0.16
+                theme_text_color: "Hint"
+            MDLabel:
+                text: "RETRY"
+                font_style: "Overline"
+                size_hint_x: 0.12
+                theme_text_color: "Hint"
+            MDLabel:
+                text: "STATUS"
+                font_style: "Overline"
+                halign: "right"
+                size_hint_x: 0.14
+                theme_text_color: "Hint"
+
+        MDBoxLayout:
+            id: thread_rows_box
+            orientation: "vertical"
+            adaptive_height: True
+            spacing: dp(2)
+
+<SettingsContent>:
+    orientation: "vertical"
+    size_hint_y: None
+    height: dp(420)
+    spacing: dp(4)
+    padding: [dp(2), dp(4), dp(2), 0]
+
+    MDLabel:
+        id: settings_error_label
+        text: ""
+        theme_text_color: "Custom"
+        text_color: 0.96, 0.36, 0.38, 1
+        font_style: "Caption"
+        bold: True
+        size_hint_y: None
+        height: dp(28) if self.text else 0
+        opacity: 1 if self.text else 0
+        padding: [dp(6), dp(2)]
+
+    MDScrollView:
+        do_scroll_x: False
+
+        MDBoxLayout:
+            orientation: "vertical"
+            adaptive_height: True
+            spacing: dp(10)
+            padding: [dp(6), dp(8), dp(20), dp(12)]
+
+            MDBoxLayout:
+                size_hint_y: None
+                height: dp(40)
+                spacing: dp(12)
+                padding: [0, 0, dp(8), 0]
+
+                MDLabel:
+                    text: "Auto-scale threads by file size"
+                    font_style: "Body2"
+                    valign: "middle"
+
+                MDSwitch:
+                    id: auto_threads_switch
+                    pos_hint: {"center_y": 0.5}
+                    size_hint_x: None
+                    width: dp(48)
+
+            MDTextField:
+                id: max_threads_input
+                hint_text: "Max threads (1 - 16)"
+                input_filter: "int"
+                mode: "rectangle"
+
+            MDTextField:
+                id: timeout_input
+                hint_text: "Request timeout (seconds)"
+                input_filter: "int"
+                mode: "rectangle"
+
+            MDTextField:
+                id: max_retries_input
+                hint_text: "Max retries per chunk"
+                input_filter: "int"
+                mode: "rectangle"
+
+            MDTextField:
+                id: max_concurrent_input
+                hint_text: "Max simultaneous downloads (1 - 10)"
+                input_filter: "int"
+                mode: "rectangle"
+
+            MDTextField:
+                id: concurrent_fragments_input
+                hint_text: "YT-DLP concurrent fragments (1 - 16)"
+                input_filter: "int"
+                mode: "rectangle"
+
+            # FFmpeg folder (optional)
+            MDBoxLayout:
+                orientation: "vertical"
+                adaptive_height: True
+                spacing: dp(4)
+
+                MDLabel:
+                    text: "FFmpeg folder path (optional)"
+                    font_style: "Caption"
+                    theme_text_color: "Secondary"
+                    size_hint_y: None
+                    height: dp(18)
+
+                MDBoxLayout:
+                    size_hint_y: None
+                    height: dp(48)
+                    spacing: dp(6)
+
+                    MDBoxLayout:
+                        padding: [dp(12), 0]
+                        canvas.before:
+                            Color:
+                                rgba: 0.45, 0.48, 0.54, 1
+                            Line:
+                                rounded_rectangle: (self.x, self.y, self.width, self.height, dp(4))
+                                width: 1
+
+                        MDLabel:
+                            id: ffmpeg_location_input
+                            text: "Empty"
+                            font_style: "Body2"
+                            shorten: True
+                            shorten_from: "left"
+                            theme_text_color: "Custom"
+                            text_color: (0.55, 0.58, 0.65, 1) if self.text == "Empty" else (0.92, 0.94, 0.98, 1)
+                            valign: "middle"
+
+                    HoverIconButton:
+                        icon: "folder-open-outline"
+                        pos_hint: {"center_y": 0.5}
+                        theme_text_color: "Custom"
+                        text_color: (0.45, 0.80, 1, 1) if self.hovering else (0.72, 0.76, 0.84, 1)
+                        on_release: app.pick_folder(ffmpeg_location_input, "Select FFmpeg Folder")
+
+            # Output folder (required)
+            MDBoxLayout:
+                orientation: "vertical"
+                adaptive_height: True
+                spacing: dp(4)
+
+                MDLabel:
+                    text: "Output folder"
+                    font_style: "Caption"
+                    theme_text_color: "Secondary"
+                    size_hint_y: None
+                    height: dp(18)
+
+                MDBoxLayout:
+                    size_hint_y: None
+                    height: dp(48)
+                    spacing: dp(6)
+
+                    MDBoxLayout:
+                        padding: [dp(12), 0]
+                        canvas.before:
+                            Color:
+                                rgba: 0.45, 0.48, 0.54, 1
+                            Line:
+                                rounded_rectangle: (self.x, self.y, self.width, self.height, dp(4))
+                                width: 1
+
+                        MDLabel:
+                            id: output_dir_input
+                            text: "Empty"
+                            font_style: "Body2"
+                            shorten: True
+                            shorten_from: "left"
+                            theme_text_color: "Custom"
+                            text_color: (0.55, 0.58, 0.65, 1) if self.text == "Empty" else (0.92, 0.94, 0.98, 1)
+                            valign: "middle"
+
+                    HoverIconButton:
+                        icon: "folder-open-outline"
+                        pos_hint: {"center_y": 0.5}
+                        theme_text_color: "Custom"
+                        text_color: (0.45, 0.80, 1, 1) if self.hovering else (0.72, 0.76, 0.84, 1)
+                        on_release: app.pick_folder(output_dir_input, "Select Output Folder")
+
+
+MDScreen:
+    md_bg_color: 0.075, 0.086, 0.114, 1
+
+    MDBoxLayout:
+        orientation: "vertical"
+
+        MDTopAppBar:
+            id: top_bar
+            title: "PyIDM Manager"
+            elevation: 3
+            right_action_items: [["history", lambda x: app.toggle_screen()], ["cog", lambda x: app.open_settings_dialog()]]
+
+        MDScreenManager:
+            id: screen_manager
+
+            # ---------------- Active Downloads Screen ----------------
+            MDScreen:
+                name: "active"
+
+                MDBoxLayout:
+                    orientation: "vertical"
+                    padding: dp(16)
+                    spacing: dp(14)
+
+                    MDBoxLayout:
+                        adaptive_height: True
+                        spacing: dp(8)
+
+                        MDTextField:
+                            id: url_input
+                            hint_text: "Paste direct URL or webpage to sniff..."
+                            mode: "rectangle"
+                            icon_left: "link-variant"
+                            size_hint_y: None
+                            height: dp(52)
+                            pos_hint: {"center_y": 0.5}
+                            on_text_validate: app.open_sniffer_dialog(self.text)
+
+                        HoverRaisedButton:
+                            text: "Sniff"
+                            icon: "radar"
+                            md_bg_color: (0.22, 0.62, 0.58, 1) if self.hovering else (0.18, 0.52, 0.48, 1)
+                            pos_hint: {"center_y": 0.5}
+                            size_hint_y: None
+                            height: dp(46)
+                            on_release: app.open_sniffer_dialog(url_input.text)
+
+                        HoverRaisedButton:
+                            text: "Download"
+                            icon: "download"
+                            md_bg_color: (0.18, 0.66, 0.99, 1) if self.hovering else (0.13, 0.59, 0.95, 1)
+                            pos_hint: {"center_y": 0.5}
+                            size_hint_y: None
+                            height: dp(46)
+                            on_release: app.add_download(url_input.text)
+
+                    MDScrollView:
+                        do_scroll_x: False
+
+                        MDBoxLayout:
+                            id: download_list
+                            orientation: "vertical"
+                            adaptive_height: True
+                            spacing: dp(12)
+                            padding: [0, dp(4), 0, dp(16)]
+
+            # ---------------- History Screen ----------------
+            MDScreen:
+                name: "history"
+
+                MDBoxLayout:
+                    orientation: "vertical"
+                    padding: dp(16)
+                    spacing: dp(12)
+
+                    # Two-Row Aligned Filter Bar
+                    MDBoxLayout:
+                        orientation: "vertical"
+                        adaptive_height: True
+                        spacing: dp(10)
+                        padding: [0, 0, 0, dp(4)]
+
+                        # Row 1: Search URL/Title, Threads | Filter
+                        MDBoxLayout:
+                            size_hint_y: None
+                            height: dp(46)
+                            spacing: dp(8)
+
+                            MDTextField:
+                                id: history_search
+                                hint_text: "Search title or URL..."
+                                mode: "rectangle"
+                                size_hint_x: 1
+                                size_hint_y: None
+                                height: dp(46)
+                                pos_hint: {"center_y": 0.5}
+                                on_text_validate: app.load_history(reset=True)
+
+                            MDTextField:
+                                id: history_threads
+                                hint_text: "Threads"
+                                input_filter: "int"
+                                mode: "rectangle"
+                                size_hint_x: None
+                                width: dp(100)
+                                size_hint_y: None
+                                height: dp(46)
+                                pos_hint: {"center_y": 0.5}
+                                on_text_validate: app.load_history(reset=True)
+
+                            HoverRaisedButton:
+                                text: "Filter"
+                                size_hint_x: None
+                                width: dp(96)
+                                size_hint_y: None
+                                height: dp(42)
+                                pos_hint: {"center_y": 0.5}
+                                on_release: app.load_history(reset=True)
+
+                        # Row 2: Status, Engine, Date, Sort | Clear
+                        MDBoxLayout:
+                            size_hint_y: None
+                            height: dp(42)
+                            spacing: dp(8)
+
+                            MDRaisedButton:
+                                id: history_status_btn
+                                text: "Status: All"
+                                size_hint_x: 0.25
+                                size_hint_y: None
+                                height: dp(42)
+                                md_bg_color: 0.16, 0.19, 0.24, 1
+                                pos_hint: {"center_y": 0.5}
+                                on_release: app.open_history_status_menu(self)
+
+                            MDRaisedButton:
+                                id: history_engine_btn
+                                text: "Engine: All"
+                                size_hint_x: 0.25
+                                size_hint_y: None
+                                height: dp(42)
+                                md_bg_color: 0.16, 0.19, 0.24, 1
+                                pos_hint: {"center_y": 0.5}
+                                on_release: app.open_history_engine_menu(self)
+
+                            MDRaisedButton:
+                                id: history_date_btn
+                                text: "Date: All"
+                                size_hint_x: 0.25
+                                size_hint_y: None
+                                height: dp(42)
+                                md_bg_color: 0.16, 0.19, 0.24, 1
+                                pos_hint: {"center_y": 0.5}
+                                on_release: app.open_history_date_menu(self)
+
+                            MDRaisedButton:
+                                id: history_sort_btn
+                                text: "Sort: Newest"
+                                size_hint_x: 0.25
+                                size_hint_y: None
+                                height: dp(42)
+                                md_bg_color: 0.16, 0.19, 0.24, 1
+                                pos_hint: {"center_y": 0.5}
+                                on_release: app.open_history_sort_menu(self)
+
+                            HoverRaisedButton:
+                                text: "Clear"
+                                size_hint_x: None
+                                width: dp(96)
+                                size_hint_y: None
+                                height: dp(42)
+                                md_bg_color: (0.45, 0.22, 0.24, 1) if self.hovering else (0.35, 0.18, 0.20, 1)
+                                pos_hint: {"center_y": 0.5}
+                                on_release: app.reset_history_filters()
+
+                    MDScrollView:
+                        do_scroll_x: False
+
+                        MDBoxLayout:
+                            orientation: "vertical"
+                            adaptive_height: True
+                            spacing: dp(10)
+                            padding: [0, dp(4), 0, dp(16)]
+
+                            MDBoxLayout:
+                                id: history_list
+                                orientation: "vertical"
+                                adaptive_height: True
+                                spacing: dp(8)
+
+                            HoverRaisedButton:
+                                id: load_more_btn
+                                text: "Load more"
+                                pos_hint: {"center_x": 0.5}
+                                size_hint_x: None
+                                width: dp(160)
+                                height: dp(40)
+                                opacity: 0
+                                disabled: True
+                                on_release: app.load_history(reset=False)
