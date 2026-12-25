@@ -317,9 +317,7 @@
             icon: "chevron-up" if root.expanded else "chevron-down"
             theme_text_color: "Custom"
             text_color: (0.95, 0.97, 1, 1) if self.hovering else (0.72, 0.76, 0.84, 1)
-            on_release: 
-                print("Collapse Dropdown Click")
-                root.toggle_expand()
+            on_release: root.toggle_expand()
 
         HoverIconButton:
             icon: "play" if root.is_paused else "pause"
@@ -327,17 +325,13 @@
             opacity: 0.30 if (root.is_finished or root.engine_name == "yt-dlp") else 1
             theme_text_color: "Custom"
             text_color: (0.55, 0.82, 1, 1) if (self.hovering and not self.disabled) else (0.35, 0.72, 0.98, 1)
-            on_release: 
-                print("Pause Button Click")
-                root.on_toggle_pause()
+            on_release: root.on_toggle_pause()
 
         HoverIconButton:
             icon: "delete-outline" if root.is_finished else "close-circle-outline"
             theme_text_color: "Custom"
             text_color: (1, 0.50, 0.52, 1) if self.hovering else (0.95, 0.35, 0.38, 1)
-            on_release: 
-                print("Cancel Button Click")
-                root.on_cancel_or_remove()
+            on_release: root.on_cancel_or_remove()
 
     # Expandable Thread Details Dropdown
     MDBoxLayout:

@@ -195,7 +195,7 @@ def download_with_ytdlp(
         expected_tracks = max(
             len(track_fractions),
             len(track_totals),
-            2 if has_ffmpeg else 1,
+            1,
         )
 
         # Byte-weighted progress when every expected track has a known byte total
