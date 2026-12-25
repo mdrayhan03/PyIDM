@@ -34,6 +34,16 @@ def get_default_db_path(filename: str = "idm_config.db") -> str:
     return str(app_dir / filename)
 
 
+def get_temp_download_dir(db_path: Optional[str] = None, task_id: str = "") -> str:
+    """Return a per-task temp directory next to the SQLite DB for .part files."""
+    base = Path(db_path).resolve().parent if db_path else Path(get_default_db_path()).parent
+    temp_dir = base / "temp_downloads"
+    if task_id:
+        temp_dir = temp_dir / task_id
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    return str(temp_dir)
+
+
 DEFAULT_SETTINGS: Dict[str, Any] = {
     "auto_threads": True,          # Scale threads dynamically by file size
     "max_threads": 8,              # Ceiling when auto_threads=True, or exact count when False

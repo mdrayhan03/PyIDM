@@ -12,7 +12,7 @@ from urllib.parse import unquote, urlparse
 import requests
 from requests.models import Response
 
-from core.config_db import ConfigDB, get_config_db
+from core.config_db import ConfigDB, get_config_db, get_temp_download_dir
 
 log = logging.getLogger("pyidm.downloader")
 
@@ -64,6 +64,7 @@ class IDMDownloader:
 
         self.extra_headers = extra_headers or {}
         self.output_dir = output_dir or self.settings.get("output_dir", "./downloads")
+        self.temp_dir = get_temp_download_dir(self.config_db.db_path, self.task_id)
         self.chunk_size = int(self.settings.get("chunk_size", 64 * 1024))
         self.timeout = int(self.settings.get("timeout", 30))
         self.max_retries = int(self.settings.get("max_retries", 5))
@@ -469,7 +470,8 @@ class IDMDownloader:
     # Step 2B: Single-Stream Fallback
     # ------------------------------------------------------------------
     def download_single_stream(self, output_path: str):
-        temp_path = f"{output_path}.part.tmp"
+        os.makedirs(self.temp_dir, exist_ok=True)
+        temp_path = os.path.join(self.temp_dir, f"{self.final_filename}.part.tmp")
         headers = self._build_headers(self.final_url)
         retries = 0
 
@@ -682,7 +684,8 @@ class IDMDownloader:
                     if (i == self.num_threads - 1)
                     else (start + chunk_span - 1)
                 )
-                part_file = f"{output_path}.part{i}.tmp"
+                os.makedirs(self.temp_dir, exist_ok=True)
+                part_file = os.path.join(self.temp_dir, f"{self.final_filename}.part{i}.tmp")
                 ranges.append((start, end, part_file))
 
             self._downloaded_bytes = sum(
