@@ -24,6 +24,8 @@ services = Downloader:./services/android_service.py:foreground:sticky:foreground
 
 android.api = 34
 android.minapi = 24
+android.build_tools = 34.0.0
+android.accept_sdk_license = True
 android.archs = arm64-v8a,armeabi-v7a
 android.allow_backup = True
 orientation = portrait
