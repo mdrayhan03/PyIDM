@@ -1256,6 +1256,138 @@ class PyIDMApp(MDApp):
 
         threading.Thread(target=_open_chooser, name="folder-picker", daemon=True).start()
 
+    def open_url(self, url: str):
+        import webbrowser
+        try:
+            webbrowser.open(url)
+        except Exception as exc:
+            self._notify(f"Could not open link: {exc}")
+
+    def copy_text(self, text: str, label: str = "Text"):
+        from kivy.core.clipboard import Clipboard
+        try:
+            Clipboard.copy(text)
+            self._notify(f"{label} copied.")
+        except Exception:
+            pass
+
+    def prepare_bug_report(self, about_content):
+        zip_path = self.export_and_share_logs(share=False)
+        subject = f"[PyIDM Bug Report] {platform} - {datetime.now().strftime('%Y-%m-%d')}"
+        body = (
+            "Hi Developer,\n\n"
+            "Describe what happened:\n"
+            "- Steps to reproduce:\n"
+            "- Expected behavior:\n"
+            "- Actual behavior:"
+        )
+        zip_name = os.path.basename(zip_path) if zip_path else "pyidm_logs.zip"
+        zip_dir = os.path.dirname(zip_path) if zip_path else ""
+        about_content.report_subject = subject
+        about_content.report_body = body
+        about_content.report_attachment_note = (
+            f"Attach log zip: {zip_name}\n"
+            f"Location: {zip_dir}\n"
+            f"Please attach this .zip file and send it to the developer to fix this issue and bring more updates."
+        )
+        about_content.report_ready = True
+        box = getattr(about_content, "_bug_report_box", None)
+        parent = getattr(about_content, "_bug_report_parent", None)
+        if box is not None and parent is not None and box.parent is None:
+            parent.add_widget(box)
+
+        def _refresh(_dt):
+            if parent is not None:
+                parent.do_layout()
+                if parent.parent:
+                    parent.parent.do_layout()
+
+        Clock.schedule_once(_refresh, 0)
+
+    def open_about_dialog(self):
+        from kivy.factory import Factory
+        content = Factory.AboutContent()
+        box = content.ids.get("bug_report_box")
+        if box is not None and box.parent is not None:
+            content._bug_report_parent = box.parent
+            box.parent.remove_widget(box)
+            content._bug_report_box = box
+        dlg = MDDialog(
+            title="About & Diagnostics",
+            type="custom",
+            content_cls=content,
+            buttons=[
+                MDFlatButton(
+                    text="CLOSE",
+                    on_release=lambda x: dlg.dismiss(),
+                ),
+            ],
+        )
+        dlg.open()
+
+    def export_and_share_logs(self, share: bool = True) -> Optional[str]:
+        import zipfile
+        import kivy
+        import kivymd
+
+        out_dir = self.config_db.get("output_dir", "") or os.path.expanduser("~/Downloads")
+        os.makedirs(out_dir, exist_ok=True)
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        zip_path = os.path.join(out_dir, f"pyidm_logs_{ts}.zip")
+        log_file = os.path.join(os.path.dirname(self.config_db.db_path), "logs", "pyidm.log")
+
+        sys_info = (
+            f"App: PyIDM Manager\n"
+            f"Platform: {platform}\n"
+            f"Python: {sys.version}\n"
+            f"Kivy: {kivy.__version__}\n"
+            f"KivyMD: {kivymd.__version__}\n"
+            f"DB Path: {self.config_db.db_path}\n"
+            f"Output Dir: {out_dir}\n"
+        )
+
+        try:
+            with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("system_info.txt", sys_info)
+                if os.path.isfile(log_file):
+                    zf.write(log_file, arcname="pyidm.log")
+            self._notify(f"Logs saved to {os.path.basename(zip_path)}")
+        except Exception as exc:
+            log.exception("Failed to export logs")
+            self._notify(f"Log export failed: {exc}")
+            return None
+
+        if not share:
+            return zip_path
+
+        if platform == "android":
+            try:
+                from jnius import autoclass
+
+                PythonActivity = autoclass("org.kivy.android.PythonActivity")
+                Intent = autoclass("android.content.Intent")
+                Uri = autoclass("android.net.Uri")
+                File = autoclass("java.io.File")
+
+                intent = Intent(Intent.ACTION_SEND)
+                intent.setType("application/zip")
+                intent.putExtra(Intent.EXTRA_SUBJECT, "PyIDM Manager Logs")
+                intent.putExtra(Intent.EXTRA_TEXT, "Attached PyIDM logs and system info.")
+                intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(File(zip_path)))
+                chooser = Intent.createChooser(intent, "Share PyIDM Logs")
+                PythonActivity.mActivity.startActivity(chooser)
+            except Exception:
+                log.debug("Android share intent failed", exc_info=True)
+        else:
+            try:
+                if sys.platform == "win32":
+                    os.startfile(out_dir)
+                elif sys.platform == "darwin":
+                    import subprocess
+                    subprocess.Popen(["open", out_dir])
+            except Exception:
+                pass
+
     def open_settings_dialog(self, error_msg: str = ""):
         content = SettingsContent()
         settings = self.config_db.get_all()

@@ -395,6 +395,263 @@
             adaptive_height: True
             spacing: dp(2)
 
+<AboutContent@MDBoxLayout>:
+    report_ready: False
+    report_to: "mostafaizurrahman2021@gmail.com"
+    report_subject: ""
+    report_body: ""
+    report_attachment_note: ""
+    orientation: "vertical"
+    size_hint_y: None
+    height: dp(420)
+    spacing: dp(10)
+    padding: [dp(2), dp(4), dp(2), 0]
+
+    MDScrollView:
+        do_scroll_x: False
+
+        MDBoxLayout:
+            orientation: "vertical"
+            adaptive_height: True
+            spacing: dp(12)
+            padding: [0, dp(4), dp(6), dp(8)]
+
+            # Purpose Card
+            MDCard:
+                orientation: "vertical"
+                adaptive_height: True
+                padding: dp(14)
+                spacing: dp(6)
+                radius: [dp(10)]
+                md_bg_color: 0.118, 0.133, 0.169, 1
+                line_color: 0.20, 0.23, 0.29, 1
+                line_width: 1
+
+                MDLabel:
+                    text: "WHY PYIDM?"
+                    font_style: "Overline"
+                    bold: True
+                    theme_text_color: "Custom"
+                    text_color: 0.35, 0.72, 0.98, 1
+                    adaptive_height: True
+
+                MDLabel:
+                    text: "Traditional downloaders expire after a 30-day trial, cracked versions are risky, and they don't run on phones. PyIDM was built as one free, open-source app for both Desktop and Android - fast, safe, and ad-free."
+                    font_style: "Body2"
+                    theme_text_color: "Secondary"
+                    adaptive_height: True
+
+            # Developer Card
+            MDCard:
+                orientation: "vertical"
+                adaptive_height: True
+                padding: dp(14)
+                spacing: dp(8)
+                radius: [dp(10)]
+                md_bg_color: 0.118, 0.133, 0.169, 1
+                line_color: 0.20, 0.23, 0.29, 1
+                line_width: 1
+
+                MDLabel:
+                    text: "DEVELOPER"
+                    font_style: "Overline"
+                    bold: True
+                    theme_text_color: "Custom"
+                    text_color: 0.35, 0.72, 0.98, 1
+                    adaptive_height: True
+
+                MDLabel:
+                    text: "MD Rayhan Hossain"
+                    font_style: "Subtitle1"
+                    bold: True
+                    adaptive_height: True
+
+                MDBoxLayout:
+                    orientation: "horizontal"
+                    adaptive_height: True
+                    spacing: dp(8)
+
+                    HoverRaisedButton:
+                        text: "GitHub"
+                        size_hint_x: 1
+                        size_hint_y: None
+                        height: dp(34)
+                        md_bg_color: (0.20, 0.24, 0.30, 1) if self.hovering else (0.15, 0.18, 0.23, 1)
+                        on_release: app.open_url("https://github.com/mdrayhan03/PyIDM")
+
+                    HoverRaisedButton:
+                        text: "LinkedIn"
+                        size_hint_x: 1
+                        size_hint_y: None
+                        height: dp(34)
+                        md_bg_color: (0.16, 0.45, 0.72, 1) if self.hovering else (0.12, 0.36, 0.58, 1)
+                        on_release: app.open_url("https://www.linkedin.com/in/mdrayhan03/")
+
+                    HoverRaisedButton:
+                        text: "Portfolio"
+                        size_hint_x: 1
+                        size_hint_y: None
+                        height: dp(34)
+                        md_bg_color: (0.18, 0.52, 0.42, 1) if self.hovering else (0.13, 0.42, 0.34, 1)
+                        on_release: app.open_url("https://rayhan-portfolio.lovable.app/")
+
+            # Diagnostics & Support Card
+            MDCard:
+                orientation: "vertical"
+                adaptive_height: True
+                padding: dp(14)
+                spacing: dp(8)
+                radius: [dp(10)]
+                md_bg_color: 0.118, 0.133, 0.169, 1
+                line_color: 0.20, 0.23, 0.29, 1
+                line_width: 1
+
+                MDLabel:
+                    text: "DIAGNOSTICS & BUG REPORT"
+                    font_style: "Overline"
+                    bold: True
+                    theme_text_color: "Custom"
+                    text_color: 0.35, 0.72, 0.98, 1
+                    adaptive_height: True
+
+                MDLabel:
+                    text: "1. Reproduce the issue in the app.\n2. Tap Send Bug Report below to export logs (.zip) and prepare the email.\n3. Copy the fields below, attach the .zip file, and send to the developer."
+                    font_style: "Caption"
+                    theme_text_color: "Secondary"
+                    adaptive_height: True
+
+                HoverRaisedButton:
+                    text: "Send Bug Report"
+                    size_hint_x: 1
+                    size_hint_y: None
+                    height: dp(38)
+                    md_bg_color: (0.20, 0.52, 0.42, 1) if self.hovering else (0.15, 0.42, 0.34, 1)
+                    on_release: app.prepare_bug_report(root)
+
+                MDBoxLayout:
+                    id: bug_report_box
+                    orientation: "vertical"
+                    adaptive_height: True
+                    spacing: dp(8)
+                    padding: [0, dp(6), 0, 0]
+
+                    # To Row
+                    MDBoxLayout:
+                        orientation: "horizontal"
+                        size_hint_y: None
+                        height: dp(40)
+                        padding: [dp(8), 0, dp(4), 0]
+                        spacing: dp(8)
+                        canvas.before:
+                            Color:
+                                rgba: 0.08, 0.09, 0.12, 1
+                            RoundedRectangle:
+                                pos: self.pos
+                                size: self.size
+                                radius: [dp(6)]
+
+                        MDLabel:
+                            text: "To"
+                            font_style: "Caption"
+                            bold: True
+                            size_hint_x: None
+                            width: dp(54)
+                            theme_text_color: "Hint"
+
+                        MDLabel:
+                            text: root.report_to
+                            font_style: "Caption"
+                            shorten: True
+
+                        HoverIconButton:
+                            icon: "content-copy"
+                            pos_hint: {"center_y": 0.5}
+                            theme_text_color: "Custom"
+                            text_color: (0.45, 0.80, 1, 1) if self.hovering else (0.72, 0.76, 0.84, 1)
+                            on_release: app.copy_text(root.report_to, "Email")
+
+                    # Subject Row
+                    MDBoxLayout:
+                        orientation: "horizontal"
+                        size_hint_y: None
+                        height: dp(40)
+                        padding: [dp(8), 0, dp(4), 0]
+                        spacing: dp(8)
+                        canvas.before:
+                            Color:
+                                rgba: 0.08, 0.09, 0.12, 1
+                            RoundedRectangle:
+                                pos: self.pos
+                                size: self.size
+                                radius: [dp(6)]
+
+                        MDLabel:
+                            text: "Subject"
+                            font_style: "Caption"
+                            bold: True
+                            size_hint_x: None
+                            width: dp(54)
+                            theme_text_color: "Hint"
+
+                        MDLabel:
+                            text: root.report_subject
+                            font_style: "Caption"
+                            shorten: True
+
+                        HoverIconButton:
+                            icon: "content-copy"
+                            pos_hint: {"center_y": 0.5}
+                            theme_text_color: "Custom"
+                            text_color: (0.45, 0.80, 1, 1) if self.hovering else (0.72, 0.76, 0.84, 1)
+                            on_release: app.copy_text(root.report_subject, "Subject")
+
+                    # Email Body Box
+                    MDBoxLayout:
+                        orientation: "vertical"
+                        adaptive_height: True
+                        padding: [dp(8), dp(6), dp(4), dp(8)]
+                        spacing: dp(4)
+                        canvas.before:
+                            Color:
+                                rgba: 0.08, 0.09, 0.12, 1
+                            RoundedRectangle:
+                                pos: self.pos
+                                size: self.size
+                                radius: [dp(6)]
+
+                        MDBoxLayout:
+                            orientation: "horizontal"
+                            size_hint_y: None
+                            height: dp(28)
+
+                            MDLabel:
+                                text: "Email body"
+                                font_style: "Caption"
+                                bold: True
+                                theme_text_color: "Hint"
+
+                            HoverIconButton:
+                                icon: "content-copy"
+                                pos_hint: {"center_y": 0.5}
+                                theme_text_color: "Custom"
+                                text_color: (0.45, 0.80, 1, 1) if self.hovering else (0.72, 0.76, 0.84, 1)
+                                on_release: app.copy_text(root.report_body, "Email body")
+
+                        MDLabel:
+                            text: root.report_body
+                            font_style: "Caption"
+                            theme_text_color: "Secondary"
+                            adaptive_height: True
+
+                    # Attachment Location Note
+                    MDLabel:
+                        text: root.report_attachment_note
+                        font_style: "Caption"
+                        theme_text_color: "Custom"
+                        text_color: 0.45, 0.80, 1, 1
+                        adaptive_height: True
+
+
 <SettingsContent>:
     orientation: "vertical"
     size_hint_y: None
@@ -569,7 +826,7 @@ MDScreen:
             id: top_bar
             title: "PyIDM Manager"
             elevation: 3
-            right_action_items: [["history", lambda x: app.toggle_screen()], ["cog", lambda x: app.open_settings_dialog()]]
+            right_action_items: [["history", lambda x: app.toggle_screen()], ["cog", lambda x: app.open_settings_dialog()], ["information-outline", lambda x: app.open_about_dialog()]]
 
         MDScreenManager:
             id: screen_manager
