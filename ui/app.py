@@ -1056,10 +1056,6 @@ class PyIDMApp(MDApp):
     # Live Playwright Sniffer Dialog (Desktop)
     # ------------------------------------------------------------------
     def open_sniffer_dialog(self, raw_url: str):
-        if platform == "android":
-            self._notify("Live browser sniffing is desktop-only.")
-            return
-
         url = (raw_url or "").strip()
         if not url.startswith(("http://", "https://")):
             self._notify("Enter a webpage URL to sniff.")
@@ -1070,7 +1066,7 @@ class PyIDMApp(MDApp):
         self._sniffed_by_title = {}
         self._sniffer_content = SnifferContent()
 
-        self.sniffer_dialog = MDDialog(
+        dialog_kwargs = dict(
             title="Live Sniffer",
             type="custom",
             content_cls=self._sniffer_content,
@@ -1081,6 +1077,10 @@ class PyIDMApp(MDApp):
                 ),
             ],
         )
+        if platform == "android":
+            dialog_kwargs["size_hint"] = (0.98, 0.96)
+
+        self.sniffer_dialog = MDDialog(**dialog_kwargs)
         self.sniffer_dialog.open()
 
         self._sniffer = LiveSniffer(

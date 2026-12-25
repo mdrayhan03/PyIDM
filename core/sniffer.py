@@ -6,7 +6,10 @@ from datetime import datetime
 from typing import Callable, Optional
 from urllib.parse import urlparse
 
-from playwright.sync_api import sync_playwright
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
 
 log = logging.getLogger("pyidm.sniffer")
 
@@ -186,6 +189,140 @@ def score_stream(item: dict, video_info: Optional[dict]) -> int:
     return score
 
 
+class AndroidWebViewSniffer:
+    """Android WebView-based sniffer using pyjnius WebViewClient.shouldInterceptRequest."""
+
+    def __init__(
+        self,
+        on_item_found: Callable[[dict], None],
+        on_status: Optional[Callable[[str], None]] = None,
+    ):
+        self.on_item_found = on_item_found
+        self.on_status = on_status or (lambda msg: None)
+        self._webview = None
+        self._container = None
+        self._client = None
+        self._seen_urls = set()
+
+    def start(self, start_url: str):
+        try:
+            from android.runnable import run_on_ui_thread
+            from jnius import PythonJavaClass, autoclass, java_method
+        except Exception as exc:
+            log.exception("Android WebView imports failed")
+            self.on_status(f"Android WebView unavailable: {exc}")
+            return
+
+        PythonActivity = autoclass("org.kivy.android.PythonActivity")
+        WebView = autoclass("android.webkit.WebView")
+        WebViewClient = autoclass("android.webkit.WebViewClient")
+        CookieManager = autoclass("android.webkit.CookieManager")
+        FrameLayout = autoclass("android.widget.FrameLayout")
+        LayoutParams = autoclass("android.widget.FrameLayout$LayoutParams")
+        Gravity = autoclass("android.view.Gravity")
+
+        sniffer_ref = self
+
+        class _SniffWebViewClient(PythonJavaClass):
+            __javainterfaces__ = ["android/webkit/WebViewClient"]
+            __javacontext__ = "app"
+
+            @java_method("(Landroid/webkit/WebView;Landroid/webkit/WebResourceRequest;)Landroid/webkit/WebResourceResponse;")
+            def shouldInterceptRequest(self, view, request):
+                try:
+                    req_url = str(request.getUrl().toString())
+                    if req_url and req_url not in sniffer_ref._seen_urls:
+                        low = req_url.lower()
+                        if not any(ad in low for ad in AD_DOMAIN_BLOCKLIST):
+                            kind = classify_url(req_url, "", "")
+                            if kind != "OTHER":
+                                sniffer_ref._seen_urls.add(req_url)
+                                req_headers = {}
+                                try:
+                                    jmap = request.getRequestHeaders()
+                                    if jmap is not None:
+                                        for k in jmap.keySet().toArray():
+                                            req_headers[str(k)] = str(jmap.get(k))
+                                except Exception:
+                                    pass
+                                try:
+                                    cookie = CookieManager.getInstance().getCookie(req_url)
+                                    if cookie:
+                                        req_headers["Cookie"] = str(cookie)
+                                except Exception:
+                                    pass
+                                fname = urlparse(req_url).path.split("/")[-1] or "video"
+                                sniffer_ref.on_item_found({
+                                    "url": req_url,
+                                    "kind": kind,
+                                    "filename": fname,
+                                    "headers": req_headers,
+                                    "timestamp": datetime.now().strftime("%H:%M:%S"),
+                                })
+                except Exception:
+                    log.debug("shouldInterceptRequest inspect error", exc_info=True)
+                return None
+
+        @run_on_ui_thread
+        def _create_and_load():
+            activity = PythonActivity.mActivity
+            dm = activity.getResources().getDisplayMetrics()
+            wv_height = int(dm.heightPixels * 0.56)
+            wv_width = int(dm.widthPixels * 0.94)
+
+            wv = WebView(activity)
+            settings = wv.getSettings()
+            settings.setJavaScriptEnabled(True)
+            settings.setDomStorageEnabled(True)
+            settings.setMediaPlaybackRequiresUserGesture(False)
+
+            client = _SniffWebViewClient()
+            wv.setWebViewClient(client)
+
+            params = LayoutParams(wv_width, wv_height)
+            params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL
+            params.topMargin = int(dm.heightPixels * 0.08)
+
+            container = FrameLayout(activity)
+            container.addView(wv, params)
+            activity.addContentView(container, LayoutParams(-1, -1))
+
+            sniffer_ref._webview = wv
+            sniffer_ref._container = container
+            sniffer_ref._client = client
+            sniffer_ref.on_status("Browse & play any video to capture its URL.")
+            wv.loadUrl(start_url)
+
+        _create_and_load()
+
+    def stop(self):
+        if self._webview is None and self._container is None:
+            return
+        try:
+            from android.runnable import run_on_ui_thread
+
+            wv = self._webview
+            container = self._container
+            self._webview = None
+            self._container = None
+            self._client = None
+
+            @run_on_ui_thread
+            def _destroy():
+                try:
+                    if wv is not None:
+                        wv.stopLoading()
+                        wv.destroy()
+                    if container is not None and container.getParent() is not None:
+                        container.getParent().removeView(container)
+                except Exception:
+                    log.debug("Android WebView cleanup error", exc_info=True)
+
+            _destroy()
+        except Exception:
+            log.debug("Android WebView stop error", exc_info=True)
+
+
 class LiveSniffer:
     """
     2-Layer global Playwright sniffer:
@@ -203,8 +340,16 @@ class LiveSniffer:
         self.on_status = on_status or (lambda msg: None)
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self._android_sniffer: Optional[AndroidWebViewSniffer] = None
 
     def start(self, start_url: str):
+        if sync_playwright is None:
+            self._android_sniffer = AndroidWebViewSniffer(
+                on_item_found=self.on_item_found,
+                on_status=self.on_status,
+            )
+            self._android_sniffer.start(start_url)
+            return
         self._stop_event.clear()
         self._thread = threading.Thread(target=self._run, args=(start_url,), name="sniffer", daemon=True)
         self._thread.start()
@@ -212,6 +357,9 @@ class LiveSniffer:
 
     def stop(self):
         self._stop_event.set()
+        if self._android_sniffer is not None:
+            self._android_sniffer.stop()
+            self._android_sniffer = None
         log.debug("Sniffer stop requested")
 
     def _run(self, start_url: str):
