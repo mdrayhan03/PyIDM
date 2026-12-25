@@ -41,7 +41,7 @@ jobs:
           cp "$(which deno)" bin/
 
       - name: Build with PyInstaller
-        run: poetry run pyinstaller pyidm.spec --noconfirm
+        run: poetry run pyinstaller pyidm.spec --noconfirm --log-level=WARN
 
       - name: Package macOS Archive
         run: |

@@ -47,13 +47,13 @@ jobs:
       - name: Build with PyInstaller
         env:
           KIVY_GL_BACKEND: angle_sdl2
-        run: poetry run pyinstaller pyidm.spec --noconfirm
+        run: poetry run pyinstaller pyidm.spec --noconfirm --log-level=WARN
 
       - name: Build Inno Setup Installer (Normal/Full Compression)
         shell: pwsh
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          & $iscc installer.iss
+          & $iscc /Q installer.iss
 
       - name: Upload Installer Artifact
         uses: actions/upload-artifact@v4

@@ -43,7 +43,7 @@ jobs:
           cp "$HOME/.deno/bin/deno" bin/
 
       - name: Build with PyInstaller
-        run: xvfb-run -a poetry run pyinstaller pyidm.spec --noconfirm
+        run: xvfb-run -a poetry run pyinstaller pyidm.spec --noconfirm --log-level=WARN
 
       - name: Package Linux Archive
         run: |
