@@ -215,7 +215,6 @@ class AndroidWebViewSniffer:
 
         PythonActivity = autoclass("org.kivy.android.PythonActivity")
         WebView = autoclass("android.webkit.WebView")
-        WebViewClient = autoclass("android.webkit.WebViewClient")
         CookieManager = autoclass("android.webkit.CookieManager")
         FrameLayout = autoclass("android.widget.FrameLayout")
         LayoutParams = autoclass("android.widget.FrameLayout$LayoutParams")

@@ -2,8 +2,8 @@ import json
 import logging
 import os
 import sys
-import time
 import threading
+import time
 from datetime import datetime, timedelta
 from typing import Dict, Optional
 from urllib.parse import urlparse
@@ -12,7 +12,6 @@ from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
 from kivy.core.window import Window
 from kivy.lang import Builder
-from kivy.metrics import dp
 from kivy.properties import (
     BooleanProperty,
     ListProperty,
@@ -1327,6 +1326,7 @@ class PyIDMApp(MDApp):
 
     def export_and_share_logs(self, share: bool = True) -> Optional[str]:
         import zipfile
+
         import kivy
         import kivymd
 
