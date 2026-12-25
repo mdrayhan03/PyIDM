@@ -14,7 +14,7 @@ icon.adaptive_background.color = #1976D2
 version = 0.1.0
 
 # Keep exact KivyMD version pinned to match pyproject.toml
-requirements = python3,kivy==2.3.0,kivymd==1.2.0,requests,urllib3,certifi,charset-normalizer,idna,sqlite3
+requirements = python3,kivy==2.3.0,kivymd==1.2.0,requests,urllib3,certifi,charset-normalizer,idna,sqlite3,yt-dlp,pyjnius
 
 # Permissions for networking + Android 13/14/15 foreground dataSync service
 android.permissions = INTERNET,ACCESS_NETWORK_STATE,WAKE_LOCK,POST_NOTIFICATIONS,FOREGROUND_SERVICE,FOREGROUND_SERVICE_DATA_SYNC,WRITE_EXTERNAL_STORAGE,READ_EXTERNAL_STORAGE
