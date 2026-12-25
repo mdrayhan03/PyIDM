@@ -4,6 +4,17 @@ A cross-platform download manager built with **Kivy** and **KivyMD**, combining 
 
 It targets Windows desktop (with PyInstaller, `.bat`, and Inno Setup `.iss` packaging), macOS/Linux (via shell scripts), and Android (via Buildozer and a background `ServiceDownloader` foreground service), backed by a SQLite state store (`ConfigDB`) and a concurrency-limited `DownloadRouter`.
 
+## Why PyIDM?
+
+Traditional download managers like IDM expire after a 30-day trial, cracked versions are unsafe, and they don't run on phones - forcing users to juggle separate apps on Desktop and Android. **PyIDM Manager** is built as an **all-in-one, free, open-source** download manager for both Desktop and Android, combining multi-threaded HTTP downloads, `yt-dlp` video/stream support, and live media sniffing in a single app.
+
+## Developer
+
+- **Name:** MD Rayhan Hossain
+- **GitHub:** [github.com/mdrayhan03/PyIDM](https://github.com/mdrayhan03/PyIDM)
+- **LinkedIn:** [linkedin.com/in/mdrayhan03](https://www.linkedin.com/in/mdrayhan03/)
+- **Portfolio:** [rayhan-portfolio.lovable.app](https://rayhan-portfolio.lovable.app/)
+
 ## Key Features
 
 - **Dual Download Engines**
