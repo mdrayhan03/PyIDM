@@ -43,9 +43,7 @@ jobs:
 
       - name: Configure Buildozer to use runner Android SDK/NDK
         run: |
-          echo "android.sdk_path = $ANDROID_HOME" >> buildozer.spec
-          echo "android.ndk_path = $ANDROID_NDK_HOME" >> buildozer.spec
-          echo "android.skip_update = True" >> buildozer.spec
+          sed -i "/^android.api = /a android.sdk_path = $ANDROID_HOME\nandroid.ndk_path = $ANDROID_NDK_HOME\nandroid.skip_update = True" buildozer.spec
 
       - name: Build Debug APK
         run: |
