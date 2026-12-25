@@ -41,6 +41,12 @@ jobs:
           pip install --upgrade pip
           pip install git+https://github.com/kivy/buildozer.git cython==0.29.36
 
+      - name: Configure Buildozer to use runner Android SDK/NDK
+        run: |
+          echo "android.sdk_path = $ANDROID_HOME" >> buildozer.spec
+          echo "android.ndk_path = $ANDROID_NDK_HOME" >> buildozer.spec
+          echo "android.skip_update = True" >> buildozer.spec
+
       - name: Build Debug APK
         run: |
           buildozer android debug

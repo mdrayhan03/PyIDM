@@ -35,7 +35,7 @@ jobs:
       - name: Install FFmpeg & Deno
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg unzip
+          sudo apt-get install -y ffmpeg unzip xvfb
           curl -fsSL https://deno.land/install.sh | sh
           mkdir -p bin
           cp "$(which ffmpeg)" bin/
@@ -43,7 +43,7 @@ jobs:
           cp "$HOME/.deno/bin/deno" bin/
 
       - name: Build with PyInstaller
-        run: poetry run pyinstaller pyidm.spec --noconfirm
+        run: xvfb-run -a poetry run pyinstaller pyidm.spec --noconfirm
 
       - name: Package Linux Archive
         run: |
