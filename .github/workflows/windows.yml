@@ -8,6 +8,7 @@ on:
 jobs:
   build-windows:
     runs-on: windows-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -36,11 +37,12 @@ jobs:
         shell: pwsh
         run: |
           choco install ffmpeg innosetup -y --no-progress
-          irm https://deno.land/install.ps1 | iex
           New-Item -ItemType Directory -Force -Path bin | Out-Null
           Copy-Item (Get-Command ffmpeg.exe).Source bin\ -Force
           Copy-Item (Get-Command ffprobe.exe).Source bin\ -Force
-          Copy-Item "$env:USERPROFILE\.deno\bin\deno.exe" bin\ -Force
+          Invoke-WebRequest -Uri "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip" -OutFile "deno.zip"
+          Expand-Archive -Path "deno.zip" -DestinationPath "bin" -Force
+          Remove-Item "deno.zip"
 
       - name: Build with PyInstaller
         run: poetry run pyinstaller pyidm.spec --noconfirm

@@ -41,13 +41,14 @@ jobs:
           pip install --upgrade pip
           pip install git+https://github.com/kivy/buildozer.git cython==0.29.36
 
-      - name: Configure Buildozer to use runner Android SDK/NDK
-        run: |
-          sed -i "/^android.api = /a android.sdk_path = $ANDROID_HOME\nandroid.ndk_path = $ANDROID_NDK_HOME\nandroid.skip_update = True" buildozer.spec
-
       - name: Build Debug APK
         run: |
-          buildozer android debug
+          SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
+          if [ ! -d "$SDK_DIR/build-tools/34.0.0" ]; then
+            printf "y\n" | buildozer android debug || true
+            yes | "$SDK_DIR/tools/bin/sdkmanager" --sdk_root="$SDK_DIR" "build-tools;34.0.0"
+          fi
+          printf "y\n" | buildozer android debug
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
