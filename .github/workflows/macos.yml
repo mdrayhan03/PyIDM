@@ -1,0 +1,56 @@
+name: Build macOS App
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Poetry
+        run: pip install poetry
+
+      - name: Cache Poetry virtualenv
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/pypoetry
+          key: ${{ runner.os }}-poetry-${{ hashFiles('poetry.lock', 'pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-poetry-
+
+      - name: Install Python dependencies
+        run: poetry install --no-interaction
+
+      - name: Install FFmpeg & Deno
+        run: |
+          brew install ffmpeg deno
+          mkdir -p bin
+          cp "$(which ffmpeg)" bin/
+          cp "$(which ffprobe)" bin/
+          cp "$(which deno)" bin/
+
+      - name: Build with PyInstaller
+        run: poetry run pyinstaller PyIDM.spec --noconfirm
+
+      - name: Package macOS Archive
+        run: |
+          cd dist
+          zip -r PyIDM-macOS.zip PyIDM*
+
+      - name: Upload macOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PyIDM-macOS
+          path: dist/PyIDM-macOS.zip
+          if-no-files-found: error

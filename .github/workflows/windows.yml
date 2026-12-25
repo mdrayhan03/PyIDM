@@ -1,0 +1,60 @@
+name: Build Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Poetry
+        run: pip install poetry
+
+      - name: Cache Poetry virtualenv
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\pypoetry\Cache
+          key: ${{ runner.os }}-poetry-${{ hashFiles('poetry.lock', 'pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-poetry-
+
+      - name: Install Python dependencies
+        run: poetry install --no-interaction
+
+      - name: Install FFmpeg, Deno & Inno Setup
+        shell: pwsh
+        run: |
+          choco install ffmpeg innosetup -y --no-progress
+          irm https://deno.land/install.ps1 | iex
+          New-Item -ItemType Directory -Force -Path bin | Out-Null
+          Copy-Item (Get-Command ffmpeg.exe).Source bin\ -Force
+          Copy-Item (Get-Command ffprobe.exe).Source bin\ -Force
+          Copy-Item "$env:USERPROFILE\.deno\bin\deno.exe" bin\ -Force
+
+      - name: Build with PyInstaller
+        run: poetry run pyinstaller PyIDM.spec --noconfirm
+
+      - name: Build Inno Setup Installer (Normal/Full Compression)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          (Get-Content installer.iss) -replace 'Compression=.*', 'Compression=lzma2/normal' | Set-Content installer.iss
+          & $iscc installer.iss
+
+      - name: Upload Installer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PyIDM-Windows-Setup
+          path: Output/*.exe
+          if-no-files-found: error
