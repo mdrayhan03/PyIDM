@@ -143,70 +143,103 @@
 
 
 <HistoryRow>:
-    orientation: "horizontal"
+    orientation: "vertical"
     size_hint_y: None
-    height: dp(68)
+    height: self.minimum_height
     padding: [dp(12), dp(8)]
-    spacing: dp(10)
+    spacing: dp(6)
     radius: [dp(10)]
     md_bg_color: 0.118, 0.133, 0.169, 1
     line_color: 0.20, 0.23, 0.29, 1
     line_width: 1
 
-    MDIcon:
-        icon: root.status_icon
-        theme_text_color: "Custom"
-        text_color: root.status_color
-        size_hint_x: None
-        width: dp(24)
-        pos_hint: {"center_y": 0.5}
-
-    MDBoxLayout:
-        orientation: "vertical"
-        spacing: dp(2)
-        pos_hint: {"center_y": 0.5}
-
-        MDLabel:
-            text: root.title_text
-            bold: True
-            font_style: "Body2"
-            shorten: True
-            shorten_from: "right"
-
-        MDLabel:
-            text: root.meta_text
-            font_style: "Caption"
-            theme_text_color: "Secondary"
-            shorten: True
-
-    MDLabel:
-        text: root.status_badge
-        size_hint_x: None
-        width: dp(84)
-        halign: "center"
-        font_style: "Overline"
-        bold: True
-        theme_text_color: "Custom"
-        text_color: root.status_color
-        pos_hint: {"center_y": 0.5}
-
     MDBoxLayout:
         orientation: "horizontal"
-        adaptive_width: True
-        spacing: dp(2)
-        pos_hint: {"center_y": 0.5}
+        size_hint_y: None
+        height: dp(52)
+        spacing: dp(10)
 
-        HoverIconButton:
-            icon: "refresh"
+        MDIcon:
+            icon: root.status_icon
             theme_text_color: "Custom"
-            text_color: (0.45, 0.80, 1, 1) if self.hovering else (0.35, 0.72, 0.98, 1)
-            on_release: root.on_retry()
+            text_color: root.status_color
+            size_hint_x: None
+            width: dp(24)
+            pos_hint: {"center_y": 0.5}
 
-        HoverIconButton:
-            icon: "trash-can-outline"
+        MDBoxLayout:
+            orientation: "vertical"
+            spacing: dp(2)
+            pos_hint: {"center_y": 0.5}
+
+            MDLabel:
+                text: root.title_text
+                bold: True
+                font_style: "Body2"
+                shorten: True
+                shorten_from: "right"
+
+            MDLabel:
+                text: root.meta_text
+                font_style: "Caption"
+                theme_text_color: "Secondary"
+                shorten: True
+
+        MDLabel:
+            text: root.status_badge
+            size_hint_x: None
+            width: dp(84)
+            halign: "center"
+            font_style: "Overline"
+            bold: True
             theme_text_color: "Custom"
-            text_color: (1, 0.50, 0.52, 1) if self.hovering else (0.85, 0.35, 0.38, 1)
-            on_release: root.on_delete()
+            text_color: root.status_color
+            pos_hint: {"center_y": 0.5}
+
+        MDBoxLayout:
+            orientation: "horizontal"
+            adaptive_width: True
+            spacing: dp(2)
+            pos_hint: {"center_y": 0.5}
+
+            HoverIconButton:
+                icon: "chevron-up" if root.expanded else "chevron-down"
+                theme_text_color: "Custom"
+                text_color: (0.95, 0.97, 1, 1) if self.hovering else (0.72, 0.76, 0.84, 1)
+                on_release: root.toggle_expand()
+
+            HoverIconButton:
+                icon: "refresh"
+                theme_text_color: "Custom"
+                text_color: (0.45, 0.80, 1, 1) if self.hovering else (0.35, 0.72, 0.98, 1)
+                on_release: root.on_retry()
+
+            HoverIconButton:
+                icon: "trash-can-outline"
+                theme_text_color: "Custom"
+                text_color: (1, 0.50, 0.52, 1) if self.hovering else (0.85, 0.35, 0.38, 1)
+                on_release: root.on_delete()
+
+    MDBoxLayout:
+        id: detail_panel
+        orientation: "vertical"
+        adaptive_height: True
+        padding: [dp(10), dp(8)]
+        spacing: dp(4)
+        canvas.before:
+            Color:
+                rgba: 0.08, 0.09, 0.12, 1
+            RoundedRectangle:
+                pos: self.pos
+                size: self.size
+                radius: [dp(8)]
+
+        MDLabel:
+            text: root.detail_summary
+            font_style: "Caption"
+            theme_text_color: "Secondary"
+            adaptive_height: True
+            markup: True
 
 
 <DownloadCard>:
@@ -280,10 +313,13 @@
             valign: "middle"
 
         HoverIconButton:
+            id: expand_btn
             icon: "chevron-up" if root.expanded else "chevron-down"
             theme_text_color: "Custom"
             text_color: (0.95, 0.97, 1, 1) if self.hovering else (0.72, 0.76, 0.84, 1)
-            on_release: root.toggle_expand()
+            on_release: 
+                print("Collapse Dropdown Click")
+                root.toggle_expand()
 
         HoverIconButton:
             icon: "play" if root.is_paused else "pause"
@@ -291,13 +327,17 @@
             opacity: 0.30 if (root.is_finished or root.engine_name == "yt-dlp") else 1
             theme_text_color: "Custom"
             text_color: (0.55, 0.82, 1, 1) if (self.hovering and not self.disabled) else (0.35, 0.72, 0.98, 1)
-            on_release: root.on_toggle_pause()
+            on_release: 
+                print("Pause Button Click")
+                root.on_toggle_pause()
 
         HoverIconButton:
             icon: "delete-outline" if root.is_finished else "close-circle-outline"
             theme_text_color: "Custom"
             text_color: (1, 0.50, 0.52, 1) if self.hovering else (0.95, 0.35, 0.38, 1)
-            on_release: root.on_cancel_or_remove()
+            on_release: 
+                print("Cancel Button Click")
+                root.on_cancel_or_remove()
 
     # Expandable Thread Details Dropdown
     MDBoxLayout:
@@ -311,7 +351,7 @@
         spacing: dp(2) if root.expanded else 0
         canvas.before:
             Color:
-                rgba: 0.08, 0.09, 0.12, 1
+                rgba: (0.08, 0.09, 0.12, 1) if root.expanded else (0, 0, 0, 0)
             RoundedRectangle:
                 pos: self.pos
                 size: self.size
@@ -583,6 +623,8 @@ MDScreen:
 
                     MDScrollView:
                         do_scroll_x: False
+                        scroll_distance: dp(20)
+                        scroll_timeout: 250
 
                         MDBoxLayout:
                             id: download_list
@@ -621,6 +663,7 @@ MDScreen:
                                 size_hint_y: None
                                 height: dp(46)
                                 pos_hint: {"center_y": 0.5}
+                                on_text: app.schedule_load_history()
                                 on_text_validate: app.load_history(reset=True)
 
                             MDTextField:
@@ -633,6 +676,7 @@ MDScreen:
                                 size_hint_y: None
                                 height: dp(46)
                                 pos_hint: {"center_y": 0.5}
+                                on_text: app.schedule_load_history()
                                 on_text_validate: app.load_history(reset=True)
 
                             HoverRaisedButton:

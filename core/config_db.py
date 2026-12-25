@@ -105,6 +105,22 @@ class ConfigDB:
                 conn.execute(
                     "CREATE INDEX IF NOT EXISTS idx_downloads_created_at ON downloads(created_at)"
                 )
+
+                # Mark any leftover active/pending downloads from previous crashed/closed sessions as failed
+                stale_rows = conn.execute(
+                    "SELECT task_id, meta_json FROM downloads WHERE status IN ('downloading', 'pending')"
+                ).fetchall()
+                for row in stale_rows:
+                    try:
+                        meta = json.loads(row["meta_json"] or "{}")
+                    except Exception:
+                        meta = {}
+                    meta.setdefault("error", "Interrupted when app closed")
+                    conn.execute(
+                        "UPDATE downloads SET status = 'failed', meta_json = ? WHERE task_id = ?",
+                        (json.dumps(meta), row["task_id"]),
+                    )
+
                 conn.commit()
             log.info("Initialized ConfigDB at %s", self.db_path)
         except Exception:
