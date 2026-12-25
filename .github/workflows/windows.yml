@@ -53,7 +53,6 @@ jobs:
         shell: pwsh
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          (Get-Content installer.iss) -replace 'Compression=.*', 'Compression=lzma2/normal' | Set-Content installer.iss
           & $iscc installer.iss
 
       - name: Upload Installer Artifact
