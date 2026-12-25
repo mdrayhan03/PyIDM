@@ -45,6 +45,8 @@ jobs:
           Remove-Item "deno.zip"
 
       - name: Build with PyInstaller
+        env:
+          KIVY_GL_BACKEND: angle_sdl2
         run: poetry run pyinstaller pyidm.spec --noconfirm
 
       - name: Build Inno Setup Installer (Normal/Full Compression)
