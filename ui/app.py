@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import sys
+import time
 import threading
 from datetime import datetime, timedelta
 from typing import Dict, Optional
@@ -11,6 +12,7 @@ from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
 from kivy.core.window import Window
 from kivy.lang import Builder
+from kivy.metrics import dp
 from kivy.properties import (
     BooleanProperty,
     ListProperty,
@@ -38,7 +40,7 @@ from core.ytdlp_engine import get_available_resolutions
 
 log = logging.getLogger("pyidm.ui")
 
-log_path = setup_logging()
+log_path = setup_logging(level=logging.DEBUG)
 log_stream_health("startup")
 
 if platform != "android":
@@ -116,6 +118,30 @@ def start_android_download_service(url: str, db_path: str, output_dir: str):
     return True
 
 
+def format_user_error(raw_error: str) -> str:
+    """Convert raw network/library exceptions into concise, user-friendly UI text."""
+    if not raw_error:
+        return "Download failed. Please try again."
+    low = raw_error.lower()
+    if "429" in low or "too many requests" in low:
+        return "Server rate limit reached (429). Please try again later."
+    if "timeout" in low or "timed out" in low:
+        return "Connection timed out. Check your internet and retry."
+    if "403" in low or "forbidden" in low:
+        return "Access denied (403). The link may have expired."
+    if "404" in low or "not found" in low:
+        return "File not found on server (404)."
+    if "permission" in low or "winerror 5" in low:
+        return "Permission denied writing to the download folder."
+    if "no space" in low or "enospc" in low:
+        return "Not enough disk space in the download folder."
+    if "connection" in low or "max retries" in low or "nameresolutionerror" in low:
+        return "Network connection failed. Check your internet."
+    if "cancelled" in low:
+        return "Download cancelled."
+    return "Download failed. Check logs for details."
+
+
 class HoverIconButton(MDIconButton, HoverBehavior):
     def on_enter(self, *args):
         if not self.disabled:
@@ -153,6 +179,9 @@ class SniffedItemRow(MDCard):
 
     def __init__(self, item: dict, engine: str, pick_callback, remove_callback, **kwargs):
         super().__init__(**kwargs)
+        panel = self.ids.get("thread_panel")
+        if panel is not None and not self.expanded and panel.parent is self:
+            self.remove_widget(panel)
         self.item = item
         self.engine = engine
         self.pick_callback = pick_callback
@@ -187,12 +216,17 @@ class SnifferContent(MDBoxLayout):
 class HistoryRow(MDCard):
     title_text = StringProperty("")
     meta_text = StringProperty("")
+    detail_summary = StringProperty("")
     status_badge = StringProperty("DONE")
     status_color = ListProperty([0.22, 0.82, 0.48, 1])
     status_icon = StringProperty("check-circle-outline")
+    expanded = BooleanProperty(False)
 
     def __init__(self, record: dict, retry_callback, delete_callback, **kwargs):
         super().__init__(**kwargs)
+        panel = self.ids.get("detail_panel")
+        if panel is not None and not self.expanded and panel.parent is self:
+            self.remove_widget(panel)
         self.record = record
         self.retry_callback = retry_callback
         self.delete_callback = delete_callback
@@ -219,8 +253,46 @@ class HistoryRow(MDCard):
             if meta.get("avg_speed"):
                 parts.append(f"{meta['avg_speed'] / MB:.2f} MB/s")
         if meta.get("error"):
-            parts.append(str(meta["error"])[:40])
+            parts.append(format_user_error(str(meta["error"])))
         self.meta_text = "  •  ".join(p for p in parts if p)
+
+        detail_lines = [
+            f"[b]Threads:[/b] {record.get('thread_count', 1)}",
+            f"[b]Total Time:[/b] {meta['total_time']:.2f}s" if meta.get("total_time") else "[b]Total Time:[/b] —",
+            f"[b]Avg Speed:[/b] {meta['avg_speed'] / MB:.2f} MB/s" if meta.get("avg_speed") else "[b]Avg Speed:[/b] —",
+        ]
+        if meta.get("merge_time"):
+            detail_lines.append(f"[b]Merge Time:[/b] {meta['merge_time']:.2f}s")
+        if meta.get("output_dir"):
+            detail_lines.append(f"[b]Saved To:[/b] {meta['output_dir']}")
+        if record.get("url"):
+            detail_lines.append(f"[b]URL:[/b] {record['url']}")
+        if meta.get("error"):
+            detail_lines.append(f"[b]Error:[/b] {format_user_error(str(meta['error']))}")
+        self.detail_summary = "\n".join(detail_lines)
+
+    def toggle_expand(self):
+        new_state = not self.expanded
+        if new_state and self.parent is not None:
+            for sibling in list(self.parent.children):
+                if sibling is not self and isinstance(sibling, HistoryRow) and sibling.expanded:
+                    sibling.set_expanded(False)
+        self.set_expanded(new_state)
+
+    def set_expanded(self, value: bool):
+        self.expanded = value
+        panel = self.ids.get("detail_panel")
+        if panel is not None:
+            if self.expanded and panel.parent is None:
+                self.add_widget(panel)
+            elif not self.expanded and panel.parent is self:
+                self.remove_widget(panel)
+        Clock.schedule_once(self._refresh_layout, 0)
+
+    def _refresh_layout(self, _dt):
+        self.do_layout()
+        if self.parent:
+            self.parent.do_layout()
 
     def on_retry(self):
         self.retry_callback(self.record)
@@ -251,12 +323,17 @@ class DownloadCard(MDCard):
         **kwargs,
     ):
         super().__init__(**kwargs)
+        panel = self.ids.get("thread_panel")
+        if panel is not None and not self.expanded and panel.parent is self:
+            self.remove_widget(panel)
         self.item = item
         self.router = router
         self.config_db = config_db
         self.remove_callback = remove_callback
         self.task_id: Optional[str] = None
         self._thread_rows: Dict[int, ThreadRow] = {}
+        self._refresh_scheduled = False
+        self._last_ui_update = 0.0
 
         self.engine_name = router.choose_engine(item)
         self.engine_badge = f"[{self.engine_name.upper()}]"
@@ -269,27 +346,36 @@ class DownloadCard(MDCard):
 
     def toggle_expand(self):
         self.expanded = not self.expanded
-        Clock.schedule_once(lambda dt: self._refresh_layout(), 0)
+        panel = self.ids.get("thread_panel")
+        if panel is not None:
+            if self.expanded:
+                if panel.parent is None:
+                    self.add_widget(panel)
+            else:
+                if panel.parent is self:
+                    self.remove_widget(panel)
+        self._schedule_refresh_layout()
+
+    def _schedule_refresh_layout(self):
+        if self._refresh_scheduled:
+            return
+        self._refresh_scheduled = True
+        Clock.schedule_once(self._run_refresh_layout, 0)
+
+    def _run_refresh_layout(self, _dt):
+        self._refresh_scheduled = False
+        self._refresh_layout()
 
     def _refresh_layout(self):
-        panel = self.ids.thread_panel
-        rows_box = self.ids.thread_rows_box
-        if self.expanded:
-            rows_box.do_layout()
-            panel.opacity = 1
-            panel.disabled = False
-            panel.do_layout()
-            panel.height = panel.minimum_height
-        else:
-            panel.opacity = 0
-            panel.disabled = True
-            panel.height = 0
+        # KV bindings on thread_panel (height/opacity/disabled) own its state;
+        # only trigger layout passes so DownloadCard and download_list settle.
         self.do_layout()
         if self.parent:
-            Clock.schedule_once(lambda dt: self.parent.do_layout(), 0)
+            self.parent.do_layout()
 
     def _apply_thread_stats(self, snapshot: dict):
         box = self.ids.thread_rows_box
+        changed = False
         for tid in sorted(snapshot.keys()):
             info = snapshot[tid]
             label = info.get("label") or f"Thread {tid}"
@@ -298,7 +384,8 @@ class DownloadCard(MDCard):
                 row = ThreadRow(thread_label=label)
                 self._thread_rows[tid] = row
                 box.add_widget(row)
-            else:
+                changed = True
+            elif row.thread_label != label:
                 row.thread_label = label
 
             dl_mb = info.get("downloaded", 0) / MB
@@ -322,18 +409,25 @@ class DownloadCard(MDCard):
             else:
                 row.status_color = [0.35, 0.72, 0.98, 1]
 
-        box.do_layout()
-        if self.expanded:
-            Clock.schedule_once(lambda dt: self._refresh_layout(), 0)
+        if changed and self.expanded:
+            self._schedule_refresh_layout()
 
     def apply_unified_progress(self, data: dict):
+        status = data.get("status", "downloading")
+        is_terminal = status in ("merging", "finished", "completed", "cancelled", "error")
+        now = time.monotonic()
+
+        # Throttle high-frequency downloading ticks so KV layouts stay responsive
+        if not is_terminal and (now - self._last_ui_update) < 0.12:
+            return
+        self._last_ui_update = now
+
         if data.get("filename"):
             self.filename = data["filename"]
 
         if data.get("thread_stats"):
             self._apply_thread_stats(data["thread_stats"])
 
-        status = data.get("status", "downloading")
         color, icon = STATUS_META.get(status, ([0.9, 0.9, 0.9, 1], "file-outline"))
         self.status_badge = status.upper()
         self.status_color = color
@@ -347,7 +441,8 @@ class DownloadCard(MDCard):
         if status == "downloading":
             self.is_paused = False
             self.is_finished = False
-            self.progress = pct
+            # Cap active downloading progress at 99% so multi-stream/partial totals don't spike to 100% early
+            self.progress = max(0.0, min(pct, 99.0))
             frag = data.get("fragment")
             tot_frags = data.get("total_fragments")
             if frag and tot_frags:
@@ -390,7 +485,7 @@ class DownloadCard(MDCard):
         elif status == "error":
             self.is_finished = True
             self.is_paused = False
-            self.detail_text = data.get("error") or "Download failed"
+            self.detail_text = format_user_error(data.get("error") or "")
         elif status == "queued":
             self.is_paused = False
             self.is_finished = False
@@ -470,6 +565,10 @@ class PyIDMApp(MDApp):
         log.info("App using ConfigDB at %s", self.config_db.db_path)
 
         self.cards: Dict[str, DownloadCard] = {}
+        self._pending_progress: Dict[str, dict] = {}
+        self._progress_lock = threading.Lock()
+        self._drain_event = None
+
         self.router = DownloadRouter(
             config_db=self.config_db,
             on_progress=self._on_router_progress_bg,
@@ -490,6 +589,7 @@ class PyIDMApp(MDApp):
 
     def on_start(self):
         self._ensure_output_dir()
+        self._drain_event = Clock.schedule_interval(self._drain_progress, 0.12)
 
     def _ensure_output_dir(self) -> bool:
         out_dir = (self.config_db.get("output_dir") or "").strip()
@@ -726,6 +826,12 @@ class PyIDMApp(MDApp):
         self.root.ids.history_sort_btn.text = "Sort: Newest"
         self.load_history(reset=True)
 
+    def schedule_load_history(self, *_args):
+        ev = getattr(self, "_history_debounce_ev", None)
+        if ev is not None:
+            ev.cancel()
+        self._history_debounce_ev = Clock.schedule_once(lambda _dt: self.load_history(reset=True), 0.25)
+
     def load_history(self, reset: bool = True):
         box = self.root.ids.history_list
         load_more_btn = self.root.ids.load_more_btn
@@ -812,10 +918,29 @@ class PyIDMApp(MDApp):
         self.root.ids.history_list.remove_widget(row)
 
     # ------------------------------------------------------------------
-    # Unified Progress Handler (Background Thread -> UI Thread)
+    # Unified Progress Handler (Background Thread -> Coalesced UI Drain)
     # ------------------------------------------------------------------
     def _on_router_progress_bg(self, data: dict):
-        Clock.schedule_once(lambda dt, d=data: self._apply_router_progress(d))
+        tid = data.get("task_id")
+        if not tid:
+            return
+        status = data.get("status")
+        is_terminal = status in ("merging", "finished", "completed", "cancelled", "error")
+        with self._progress_lock:
+            prev = self._pending_progress.get(tid)
+            if prev and prev.get("status") in ("finished", "completed", "cancelled", "error") and not is_terminal:
+                return
+            self._pending_progress[tid] = data
+
+    def _drain_progress(self, _dt):
+        with self._progress_lock:
+            if not self._pending_progress:
+                return
+            batch = list(self._pending_progress.values())
+            self._pending_progress.clear()
+
+        for data in batch:
+            self._apply_router_progress(data)
 
     def _apply_router_progress(self, data: dict):
         tid = data.get("task_id")
@@ -831,7 +956,7 @@ class PyIDMApp(MDApp):
             if status == "error":
                 title = "Download Failed"
                 err_text = data.get("error") or "An error occurred."
-                msg = f"{fname}\n{err_text}"
+                msg = f"{fname}\n{format_user_error(err_text)}"
                 log.error("Download failed for task_id=%s file=%s: %s", tid, fname, err_text)
             else:
                 title = "Download Complete"
@@ -922,6 +1047,9 @@ class PyIDMApp(MDApp):
     def remove_card(self, card: DownloadCard):
         if card.task_id and card.task_id in self.cards:
             self.cards.pop(card.task_id, None)
+        with self._progress_lock:
+            if card.task_id:
+                self._pending_progress.pop(card.task_id, None)
         self.root.ids.download_list.remove_widget(card)
 
     # ------------------------------------------------------------------
@@ -1217,4 +1345,7 @@ class PyIDMApp(MDApp):
 
     def on_stop(self):
         log.info("App stopping; stopping sniffer if active")
+        if self._drain_event is not None:
+            self._drain_event.cancel()
+            self._drain_event = None
         self._stop_sniffer()
