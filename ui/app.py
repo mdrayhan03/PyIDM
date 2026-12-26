@@ -178,7 +178,10 @@ class SniffedItemRow(MDCard):
 
     def __init__(self, item: dict, engine: str, pick_callback, remove_callback, **kwargs):
         super().__init__(**kwargs)
-        self._thread_panel = self.ids.get("thread_panel")
+        panel = self.ids.get("thread_panel")
+        self._thread_panel = panel.__self__ if hasattr(panel, "__self__") else panel
+        rows_box = self.ids.get("thread_rows_box")
+        self._thread_rows_box = rows_box.__self__ if hasattr(rows_box, "__self__") else rows_box
         if self._thread_panel is not None and not self.expanded and self._thread_panel.parent is self:
             self.remove_widget(self._thread_panel)
         self.item = item
@@ -322,7 +325,10 @@ class DownloadCard(MDCard):
         **kwargs,
     ):
         super().__init__(**kwargs)
-        self._thread_panel = self.ids.get("thread_panel")
+        panel = self.ids.get("thread_panel")
+        self._thread_panel = panel.__self__ if hasattr(panel, "__self__") else panel
+        rows_box = self.ids.get("thread_rows_box")
+        self._thread_rows_box = rows_box.__self__ if hasattr(rows_box, "__self__") else rows_box
         if self._thread_panel is not None and not self.expanded and self._thread_panel.parent is self:
             self.remove_widget(self._thread_panel)
         self.item = item
@@ -373,7 +379,9 @@ class DownloadCard(MDCard):
             self.parent.do_layout()
 
     def _apply_thread_stats(self, snapshot: dict):
-        box = self.ids.thread_rows_box
+        box = self._thread_rows_box
+        if box is None:
+            return
         changed = False
         for tid in sorted(snapshot.keys()):
             info = snapshot[tid]
