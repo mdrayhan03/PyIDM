@@ -178,9 +178,9 @@ class SniffedItemRow(MDCard):
 
     def __init__(self, item: dict, engine: str, pick_callback, remove_callback, **kwargs):
         super().__init__(**kwargs)
-        panel = self.ids.get("thread_panel")
-        if panel is not None and not self.expanded and panel.parent is self:
-            self.remove_widget(panel)
+        self._thread_panel = self.ids.get("thread_panel")
+        if self._thread_panel is not None and not self.expanded and self._thread_panel.parent is self:
+            self.remove_widget(self._thread_panel)
         self.item = item
         self.engine = engine
         self.pick_callback = pick_callback
@@ -223,9 +223,9 @@ class HistoryRow(MDCard):
 
     def __init__(self, record: dict, retry_callback, delete_callback, **kwargs):
         super().__init__(**kwargs)
-        panel = self.ids.get("detail_panel")
-        if panel is not None and not self.expanded and panel.parent is self:
-            self.remove_widget(panel)
+        self._detail_panel = self.ids.get("detail_panel")
+        if self._detail_panel is not None and not self.expanded and self._detail_panel.parent is self:
+            self.remove_widget(self._detail_panel)
         self.record = record
         self.retry_callback = retry_callback
         self.delete_callback = delete_callback
@@ -322,9 +322,9 @@ class DownloadCard(MDCard):
         **kwargs,
     ):
         super().__init__(**kwargs)
-        panel = self.ids.get("thread_panel")
-        if panel is not None and not self.expanded and panel.parent is self:
-            self.remove_widget(panel)
+        self._thread_panel = self.ids.get("thread_panel")
+        if self._thread_panel is not None and not self.expanded and self._thread_panel.parent is self:
+            self.remove_widget(self._thread_panel)
         self.item = item
         self.router = router
         self.config_db = config_db
@@ -537,6 +537,20 @@ class PyIDMApp(MDApp):
         self._notify("Log path copied to clipboard.")
 
     def build(self):
+        from kivy.base import ExceptionHandler, ExceptionManager
+
+        app_ref = self
+
+        class _PyIDMExceptionHandler(ExceptionHandler):
+            def handle_exception(self, inst):
+                log_exception("Unhandled UI exception", inst)
+                try:
+                    app_ref._notify("An unexpected UI error occurred. Check logs for details.")
+                except Exception:
+                    pass
+                return ExceptionManager.PASS
+
+        ExceptionManager.add_handler(_PyIDMExceptionHandler())
         self.title = "PyIDM Manager"
 
         if platform != "android":
@@ -939,7 +953,10 @@ class PyIDMApp(MDApp):
             self._pending_progress.clear()
 
         for data in batch:
-            self._apply_router_progress(data)
+            try:
+                self._apply_router_progress(data)
+            except Exception as exc:
+                log_exception(f"Progress drain error for task_id={data.get('task_id')}", exc)
 
     def _apply_router_progress(self, data: dict):
         tid = data.get("task_id")
