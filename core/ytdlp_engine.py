@@ -7,6 +7,8 @@ from typing import Callable, Dict, Optional
 
 import yt_dlp
 
+from core.config_db import get_temp_download_dir
+
 MB = 1024 * 1024
 _yt_log = logging.getLogger("pyidm.ytdlp")
 _engine_log = logging.getLogger("pyidm.ytdlp.engine")
@@ -350,6 +352,7 @@ def download_with_ytdlp(
 
     ydl_opts = {
         "outtmpl": output_path,
+        "paths": {"home": os.path.dirname(output_path), "temp": get_temp_download_dir(None, task_id)},
         "concurrent_fragment_downloads": concurrent_fragments,
         "http_headers": clean_headers,
         "hls_prefer_native": True,
