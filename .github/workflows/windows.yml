@@ -3,7 +3,8 @@ name: Build Windows Installer
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    tags:
+      - "v*"
 
 jobs:
   build-windows:
