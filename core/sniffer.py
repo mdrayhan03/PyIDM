@@ -287,10 +287,11 @@ class AndroidWebViewSniffer:
             params.topMargin = int(dm.heightPixels * 0.08)
 
             container = FrameLayout(activity)
+            Color = autoclass("android.graphics.Color")
             GradientDrawable = autoclass("android.graphics.drawable.GradientDrawable")
             border = GradientDrawable()
-            border.setColor(0xFF0F1218)
-            border.setStroke(4, 0xFF3A4458)
+            border.setColor(Color.parseColor("#0F1218"))
+            border.setStroke(4, Color.parseColor("#3A4458"))
             container.setBackground(border)
             container.setPadding(4, 4, 4, 4)
             container.addView(wv, params)
