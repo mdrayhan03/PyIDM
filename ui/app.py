@@ -46,7 +46,7 @@ if platform != "android":
     from core.sniffer import LiveSniffer
 
 MB = 1024 * 1024
-HISTORY_PAGE_SIZE = 20
+HISTORY_PAGE_SIZE = 7
 
 STATUS_META = {
     "probing": ([0.95, 0.78, 0.25, 1], "magnify"),
@@ -290,6 +290,14 @@ class HistoryRow(MDCard):
             elif not self.expanded and panel.parent is self:
                 self.remove_widget(panel)
         Clock.schedule_once(self._refresh_layout, 0)
+
+
+class HistoryRowDesktop(HistoryRow):
+    pass
+
+
+class HistoryRowPhone(HistoryRow):
+    pass
 
     def _refresh_layout(self, _dt):
         self.do_layout()
@@ -673,6 +681,76 @@ class PyIDMApp(MDApp):
     # ------------------------------------------------------------------
     # Screen Navigation & History Pagination
     # ------------------------------------------------------------------
+    def switch_screen(self, name: str):
+        sm = self.root.ids.screen_manager
+        bar = self.root.ids.top_bar
+        sm.current = name
+        titles = {
+            "active": "PyIDM Manager",
+            "history": "Download History",
+            "settings": "Downloader Settings",
+            "about": "About & Diagnostics",
+        }
+        bar.title = titles.get(name, "PyIDM Manager")
+        if name == "history":
+            Clock.schedule_once(lambda _dt: self.load_history(reset=True), 0.5)
+        elif name == "settings":
+            content = self._screen_ids("settings").get("settings_page_content")
+            if content is not None:
+                s = self.config_db.get_all()
+                content.ids.settings_error_label.text = ""
+                content.ids.auto_threads_switch.active = bool(s.get("auto_threads", True))
+                content.ids.max_threads_input.text = str(s.get("max_threads", 8))
+                content.ids.timeout_input.text = str(s.get("timeout", 30))
+                content.ids.max_retries_input.text = str(s.get("max_retries", 5))
+                content.ids.max_concurrent_input.text = str(s.get("max_concurrent_downloads", 3))
+                content.ids.concurrent_fragments_input.text = str(s.get("concurrent_fragments", 8))
+                content.ids.ffmpeg_location_input.text = s.get("ffmpeg_location", "") or "Empty"
+                content.ids.output_dir_input.text = s.get("output_dir", "") or "Empty"
+        elif name == "about":
+            content = self._screen_ids("about").get("about_page_content")
+            if content is not None and not hasattr(content, "_bug_report_box"):
+                box = content.ids.get("bug_report_box")
+                if box is not None and box.parent is not None:
+                    content._bug_report_parent = box.parent
+                    box.parent.remove_widget(box)
+                    content._bug_report_box = box
+
+    def _screen_ids(self, screen_name: str):
+        return self.root.ids.screen_manager.get_screen(screen_name).ids
+
+    def save_settings_from_page(self):
+        content = self._screen_ids("settings").get("settings_page_content")
+        if content is None:
+            return
+        try:
+            max_threads = max(1, min(16, int(content.ids.max_threads_input.text.strip())))
+            timeout = max(5, int(content.ids.timeout_input.text.strip()))
+            max_retries = max(0, int(content.ids.max_retries_input.text.strip()))
+            max_conc = max(1, min(10, int(content.ids.max_concurrent_input.text.strip())))
+            conc_frags = max(1, min(16, int(content.ids.concurrent_fragments_input.text.strip())))
+        except ValueError:
+            content.ids.settings_error_label.text = "Please enter valid numeric values."
+            return
+
+        ffmpeg_loc = content.ids.ffmpeg_location_input.text.strip()
+        if ffmpeg_loc == "Empty":
+            ffmpeg_loc = ""
+        out_dir = content.ids.output_dir_input.text.strip()
+        if out_dir == "Empty":
+            out_dir = ""
+
+        self.config_db.set("auto_threads", bool(content.ids.auto_threads_switch.active))
+        self.config_db.set("max_threads", max_threads)
+        self.config_db.set("timeout", timeout)
+        self.config_db.set("max_retries", max_retries)
+        self.config_db.set("max_concurrent_downloads", max_conc)
+        self.config_db.set("concurrent_fragments", conc_frags)
+        self.config_db.set("ffmpeg_location", ffmpeg_loc)
+        self.config_db.set("output_dir", out_dir)
+        self._notify("Settings saved.")
+        self.switch_screen("active")
+
     def toggle_screen(self):
         sm = self.root.ids.screen_manager
         bar = self.root.ids.top_bar
@@ -839,12 +917,13 @@ class PyIDMApp(MDApp):
         self._filter_start_ts = None
         self._filter_end_ts = None
         self._filter_oldest_first = False
-        self.root.ids.history_search.text = ""
-        self.root.ids.history_threads.text = ""
-        self.root.ids.history_status_btn.text = "Status: All"
-        self.root.ids.history_engine_btn.text = "Engine: All"
-        self.root.ids.history_date_btn.text = "Date: All"
-        self.root.ids.history_sort_btn.text = "Sort: Newest"
+        h_ids = self._screen_ids("history")
+        h_ids.history_search.text = ""
+        h_ids.history_threads.text = ""
+        h_ids.history_status_btn.text = "Status: All"
+        h_ids.history_engine_btn.text = "Engine: All"
+        h_ids.history_date_btn.text = "Date: All"
+        h_ids.history_sort_btn.text = "Sort: Newest"
         self.load_history(reset=True)
 
     def schedule_load_history(self, *_args):
@@ -853,38 +932,102 @@ class PyIDMApp(MDApp):
             ev.cancel()
         self._history_debounce_ev = Clock.schedule_once(lambda _dt: self.load_history(reset=True), 0.25)
 
+    def _make_history_loading_widget(self):
+        from kivymd.uix.spinner import MDSpinner
+
+        container = MDBoxLayout(
+            orientation="vertical",
+            spacing="12dp",
+            padding=["0dp", "32dp", "0dp", "32dp"],
+            size_hint_y=None,
+            height="120dp",
+        )
+        spinner = MDSpinner(
+            size_hint=(None, None),
+            size=("36dp", "36dp"),
+            pos_hint={"center_x": 0.5},
+            active=True,
+        )
+        label = MDLabel(
+            text="Loading history...",
+            halign="center",
+            theme_text_color="Secondary",
+            font_style="Body2",
+            size_hint_y=None,
+            height="24dp",
+        )
+        container.add_widget(spinner)
+        container.add_widget(label)
+        return container
+
     def load_history(self, reset: bool = True):
-        box = self.root.ids.history_list
-        load_more_btn = self.root.ids.load_more_btn
+        h_ids = self._screen_ids("history")
+        box = h_ids.history_list
+        load_more_btn = h_ids.load_more_btn
+
+        req_id = getattr(self, "_history_req_id", 0) + 1
+        self._history_req_id = req_id
+
+        chunk_ev = getattr(self, "_history_chunk_ev", None)
+        if chunk_ev is not None:
+            chunk_ev.cancel()
+            self._history_chunk_ev = None
 
         if reset:
             self._history_offset = 0
             box.clear_widgets()
+            load_more_btn.opacity = 0
+            load_more_btn.disabled = True
+            box.add_widget(self._make_history_loading_widget())
 
-        search = self.root.ids.history_search.text.strip() or None
-        raw_threads = self.root.ids.history_threads.text.strip()
+        search = h_ids.history_search.text.strip() or None
+        raw_threads = h_ids.history_threads.text.strip()
         thread_count = int(raw_threads) if raw_threads.isdigit() else None
-
-        rows = self.config_db.get_downloads(
-            status=self._filter_status,
-            thread_count=thread_count,
-            engine=self._filter_engine,
-            start_ts=self._filter_start_ts,
-            end_ts=self._filter_end_ts,
-            search=search,
-            limit=HISTORY_PAGE_SIZE,
-            offset=self._history_offset,
-            oldest_first=self._filter_oldest_first,
-        )
+        offset = self._history_offset
+        status = self._filter_status
+        engine = self._filter_engine
+        start_ts = self._filter_start_ts
+        end_ts = self._filter_end_ts
+        oldest_first = self._filter_oldest_first
 
         has_filters = any([
             search,
-            self._filter_status,
-            self._filter_engine,
-            self._filter_start_ts is not None,
-            self._filter_end_ts is not None,
+            status,
+            engine,
+            start_ts is not None,
+            end_ts is not None,
             thread_count is not None,
         ])
+
+        def _worker():
+            rows = self.config_db.get_downloads(
+                status=status,
+                thread_count=thread_count,
+                engine=engine,
+                start_ts=start_ts,
+                end_ts=end_ts,
+                search=search,
+                limit=HISTORY_PAGE_SIZE,
+                offset=offset,
+                oldest_first=oldest_first,
+            )
+            Clock.schedule_once(
+                lambda _dt: self._apply_history_rows(req_id, reset, rows, has_filters),
+                0,
+            )
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _apply_history_rows(self, req_id: int, reset: bool, rows: list, has_filters: bool):
+        if req_id != getattr(self, "_history_req_id", 0):
+            return
+
+        h_ids = self._screen_ids("history")
+        box = h_ids.history_list
+        load_more_btn = h_ids.load_more_btn
+
+        if reset:
+            box.clear_widgets()
 
         if reset and not rows:
             empty_msg = (
@@ -906,15 +1049,38 @@ class PyIDMApp(MDApp):
             load_more_btn.disabled = True
             return
 
-        for rec in rows:
+        self._render_history_chunk(req_id, rows, 0)
+
+    def _render_history_chunk(self, req_id: int, rows: list, index: int):
+        if req_id != getattr(self, "_history_req_id", 0):
+            return
+
+        h_ids = self._screen_ids("history")
+        box = h_ids.history_list
+        load_more_btn = h_ids.load_more_btn
+
+        from kivy.metrics import dp
+
+        batch_size = 2
+        row_cls = HistoryRowPhone if Window.width < dp(600) else HistoryRowDesktop
+        end = min(index + batch_size, len(rows))
+        for rec in rows[index:end]:
             box.add_widget(
-                HistoryRow(
+                row_cls(
                     record=rec,
                     retry_callback=self._on_retry_history,
                     delete_callback=self._on_delete_history,
                 )
             )
 
+        if end < len(rows):
+            self._history_chunk_ev = Clock.schedule_once(
+                lambda _dt: self._render_history_chunk(req_id, rows, end),
+                0,
+            )
+            return
+
+        self._history_chunk_ev = None
         self._history_offset += len(rows)
         has_more = len(rows) == HISTORY_PAGE_SIZE
         load_more_btn.opacity = 1 if has_more else 0
@@ -936,7 +1102,7 @@ class PyIDMApp(MDApp):
 
     def _on_delete_history(self, row: HistoryRow):
         self.config_db.delete_download(row.record["task_id"])
-        self.root.ids.history_list.remove_widget(row)
+        self._screen_ids("history").history_list.remove_widget(row)
 
     # ------------------------------------------------------------------
     # Unified Progress Handler (Background Thread -> Coalesced UI Drain)
@@ -1017,7 +1183,7 @@ class PyIDMApp(MDApp):
             "headers": {},
         }
         self.start_item_download(item)
-        self.root.ids.url_input.text = ""
+        self._screen_ids("active").url_input.text = ""
 
     def start_item_download(self, item: dict):
         if not self._ensure_output_dir():
@@ -1040,7 +1206,7 @@ class PyIDMApp(MDApp):
             config_db=self.config_db,
             remove_callback=self.remove_card,
         )
-        download_list = self.root.ids.download_list
+        download_list = self._screen_ids("active").download_list
         download_list.add_widget(card, index=0)
 
         scroll = download_list.parent
@@ -1074,7 +1240,7 @@ class PyIDMApp(MDApp):
         with self._progress_lock:
             if card.task_id:
                 self._pending_progress.pop(card.task_id, None)
-        self.root.ids.download_list.remove_widget(card)
+        self._screen_ids("active").download_list.remove_widget(card)
 
     # ------------------------------------------------------------------
     # Live Playwright Sniffer Dialog (Desktop)

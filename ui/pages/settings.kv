@@ -1,0 +1,29 @@
+<SettingsScreen@MDScreen>:
+    name: "settings"
+    md_bg_color: 0.075, 0.086, 0.114, 1
+
+    MDBoxLayout:
+        orientation: "vertical"
+        padding: dp(16)
+        spacing: dp(10)
+
+        SettingsContent:
+            id: settings_page_content
+            size_hint_y: 1
+
+        MDBoxLayout:
+            orientation: "horizontal"
+            adaptive_height: True
+            spacing: dp(10)
+
+            HoverRaisedButton:
+                text: "Cancel"
+                size_hint_x: 1
+                md_bg_color: 0.17, 0.20, 0.25, 1
+                on_release: app.switch_screen("active")
+
+            HoverRaisedButton:
+                text: "Save"
+                size_hint_x: 1
+                md_bg_color: (0.18, 0.66, 0.99, 1) if self.hovering else (0.13, 0.59, 0.95, 1)
+                on_release: app.save_settings_from_page()

@@ -1,0 +1,64 @@
+#:import Window kivy.core.window.Window
+
+<HomeScreen@MDScreen>:
+    name: "active"
+    md_bg_color: 0.075, 0.086, 0.114, 1
+
+    MDBoxLayout:
+        orientation: "vertical"
+        padding: dp(16)
+        spacing: dp(14)
+
+        MDBoxLayout:
+            orientation: "vertical" if Window.width < dp(600) else "horizontal"
+            adaptive_height: True
+            spacing: dp(8)
+
+            MDTextField:
+                id: url_input
+                hint_text: "Paste direct URL or webpage to sniff..."
+                mode: "rectangle"
+                icon_left: "link-variant"
+                size_hint_y: None
+                height: dp(52)
+                pos_hint: {"center_y": 0.5}
+                on_text_validate: app.open_sniffer_dialog(self.text)
+
+            MDBoxLayout:
+                orientation: "horizontal"
+                adaptive_height: True
+                size_hint_x: 1 if Window.width < dp(600) else None
+                width: dp(230) if Window.width >= dp(600) else self.width
+                spacing: dp(8)
+
+                HoverRaisedButton:
+                    text: "Sniff"
+                    icon: "radar"
+                    size_hint_x: 1 if Window.width < dp(600) else None
+                    md_bg_color: (0.22, 0.62, 0.58, 1) if self.hovering else (0.18, 0.52, 0.48, 1)
+                    pos_hint: {"center_y": 0.5}
+                    size_hint_y: None
+                    height: dp(46)
+                    on_release: app.open_sniffer_dialog(url_input.text)
+
+                HoverRaisedButton:
+                    text: "Download"
+                    icon: "download"
+                    size_hint_x: 1 if Window.width < dp(600) else None
+                    md_bg_color: (0.18, 0.66, 0.99, 1) if self.hovering else (0.13, 0.59, 0.95, 1)
+                    pos_hint: {"center_y": 0.5}
+                    size_hint_y: None
+                    height: dp(46)
+                    on_release: app.add_download(url_input.text)
+
+        MDScrollView:
+            do_scroll_x: False
+            scroll_distance: dp(20)
+            scroll_timeout: 250
+
+            MDBoxLayout:
+                id: download_list
+                orientation: "vertical"
+                adaptive_height: True
+                spacing: dp(12)
+                padding: [0, dp(4), 0, dp(16)]

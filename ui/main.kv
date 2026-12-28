@@ -1,5 +1,9 @@
 #:import dp kivy.metrics.dp
 #:import Window kivy.core.window.Window
+#:include ui/pages/home.kv
+#:include ui/pages/history.kv
+#:include ui/pages/settings.kv
+#:include ui/pages/about.kv
 
 # Reusable hover + press + hand-cursor icon button (no detached ripple)
 <HoverIconButton>:
@@ -142,7 +146,7 @@
             spacing: dp(6)
 
 
-<HistoryRow>:
+<HistoryRowDesktop>:
     orientation: "vertical"
     size_hint_y: None
     height: self.minimum_height
@@ -194,6 +198,102 @@
             bold: True
             theme_text_color: "Custom"
             text_color: root.status_color
+            pos_hint: {"center_y": 0.5}
+
+        MDBoxLayout:
+            orientation: "horizontal"
+            adaptive_width: True
+            spacing: dp(2)
+            pos_hint: {"center_y": 0.5}
+
+            HoverIconButton:
+                icon: "chevron-up" if root.expanded else "chevron-down"
+                theme_text_color: "Custom"
+                text_color: (0.95, 0.97, 1, 1) if self.hovering else (0.72, 0.76, 0.84, 1)
+                on_release: root.toggle_expand()
+
+            HoverIconButton:
+                icon: "refresh"
+                theme_text_color: "Custom"
+                text_color: (0.45, 0.80, 1, 1) if self.hovering else (0.35, 0.72, 0.98, 1)
+                on_release: root.on_retry()
+
+            HoverIconButton:
+                icon: "trash-can-outline"
+                theme_text_color: "Custom"
+                text_color: (1, 0.50, 0.52, 1) if self.hovering else (0.85, 0.35, 0.38, 1)
+                on_release: root.on_delete()
+
+    MDBoxLayout:
+        id: detail_panel
+        orientation: "vertical"
+        adaptive_height: True
+        padding: [dp(10), dp(8)]
+        spacing: dp(4)
+        canvas.before:
+            Color:
+                rgba: 0.08, 0.09, 0.12, 1
+            RoundedRectangle:
+                pos: self.pos
+                size: self.size
+                radius: [dp(8)]
+
+        MDLabel:
+            text: root.detail_summary
+            font_style: "Caption"
+            theme_text_color: "Secondary"
+            adaptive_height: True
+            markup: True
+
+
+<HistoryRowPhone>:
+    orientation: "vertical"
+    size_hint_y: None
+    height: self.minimum_height
+    padding: [dp(12), dp(8)]
+    spacing: dp(6)
+    radius: [dp(10)]
+    md_bg_color: 0.118, 0.133, 0.169, 1
+    line_color: 0.20, 0.23, 0.29, 1
+    line_width: 1
+
+    MDBoxLayout:
+        orientation: "horizontal"
+        size_hint_y: None
+        height: dp(26)
+        spacing: dp(8)
+
+        MDLabel:
+            text: root.title_text
+            bold: True
+            font_style: "Body2"
+            shorten: True
+            shorten_from: "right"
+            pos_hint: {"center_y": 0.5}
+
+        MDLabel:
+            text: root.status_badge
+            size_hint_x: None
+            width: dp(72)
+            halign: "right"
+            font_style: "Overline"
+            bold: True
+            theme_text_color: "Custom"
+            text_color: root.status_color
+            pos_hint: {"center_y": 0.5}
+
+    MDBoxLayout:
+        orientation: "horizontal"
+        size_hint_y: None
+        height: dp(36)
+        spacing: dp(4)
+
+        MDLabel:
+            text: root.meta_text
+            font_style: "Caption"
+            theme_text_color: "Secondary"
+            shorten: True
+            shorten_from: "right"
             pos_hint: {"center_y": 0.5}
 
         MDBoxLayout:
@@ -826,197 +926,99 @@ MDScreen:
             id: top_bar
             title: "PyIDM Manager"
             elevation: 3
-            right_action_items: [["history", lambda x: app.toggle_screen()], ["cog", lambda x: app.open_settings_dialog()], ["information-outline", lambda x: app.open_about_dialog()]]
+            right_action_items: [["information-outline", lambda x: app.switch_screen("about")]] if Window.width < dp(600) else []
 
-        MDScreenManager:
-            id: screen_manager
+        MDBoxLayout:
+            orientation: "horizontal"
 
-            # ---------------- Active Downloads Screen ----------------
-            MDScreen:
-                name: "active"
+            # Desktop Left Sidebar
+            MDBoxLayout:
+                id: desktop_sidebar
+                orientation: "vertical"
+                size_hint_x: None
+                width: 0 if Window.width < dp(600) else dp(210)
+                opacity: 0 if Window.width < dp(600) else 1
+                disabled: Window.width < dp(600)
+                padding: [dp(10), dp(14)] if Window.width >= dp(600) else [0, 0]
+                spacing: dp(6)
+                canvas.before:
+                    Color:
+                        rgba: 0.09, 0.106, 0.141, 1
+                    Rectangle:
+                        pos: self.pos
+                        size: self.size
 
-                MDBoxLayout:
-                    orientation: "vertical"
-                    padding: dp(16)
-                    spacing: dp(14)
+                HoverRaisedButton:
+                    text: "Home"
+                    icon: "home"
+                    size_hint_x: 1
+                    md_bg_color: (0.13, 0.59, 0.95, 0.24) if screen_manager.current == "active" else (0.12, 0.14, 0.18, 1)
+                    on_release: app.switch_screen("active")
 
-                    MDBoxLayout:
-                        adaptive_height: True
-                        spacing: dp(8)
+                HoverRaisedButton:
+                    text: "History"
+                    icon: "history"
+                    size_hint_x: 1
+                    md_bg_color: (0.13, 0.59, 0.95, 0.24) if screen_manager.current == "history" else (0.12, 0.14, 0.18, 1)
+                    on_release: app.switch_screen("history")
 
-                        MDTextField:
-                            id: url_input
-                            hint_text: "Paste direct URL or webpage to sniff..."
-                            mode: "rectangle"
-                            icon_left: "link-variant"
-                            size_hint_y: None
-                            height: dp(52)
-                            pos_hint: {"center_y": 0.5}
-                            on_text_validate: app.open_sniffer_dialog(self.text)
+                HoverRaisedButton:
+                    text: "Settings"
+                    icon: "cog"
+                    size_hint_x: 1
+                    md_bg_color: (0.13, 0.59, 0.95, 0.24) if screen_manager.current == "settings" else (0.12, 0.14, 0.18, 1)
+                    on_release: app.switch_screen("settings")
 
-                        HoverRaisedButton:
-                            text: "Sniff"
-                            icon: "radar"
-                            md_bg_color: (0.22, 0.62, 0.58, 1) if self.hovering else (0.18, 0.52, 0.48, 1)
-                            pos_hint: {"center_y": 0.5}
-                            size_hint_y: None
-                            height: dp(46)
-                            on_release: app.open_sniffer_dialog(url_input.text)
+                Widget:
 
-                        HoverRaisedButton:
-                            text: "Download"
-                            icon: "download"
-                            md_bg_color: (0.18, 0.66, 0.99, 1) if self.hovering else (0.13, 0.59, 0.95, 1)
-                            pos_hint: {"center_y": 0.5}
-                            size_hint_y: None
-                            height: dp(46)
-                            on_release: app.add_download(url_input.text)
+                HoverRaisedButton:
+                    text: "Developer & Info"
+                    icon: "information-outline"
+                    size_hint_x: 1
+                    md_bg_color: (0.13, 0.59, 0.95, 0.24) if screen_manager.current == "about" else (0.12, 0.14, 0.18, 1)
+                    on_release: app.switch_screen("about")
 
-                    MDScrollView:
-                        do_scroll_x: False
-                        scroll_distance: dp(20)
-                        scroll_timeout: 250
+            MDScreenManager:
+                id: screen_manager
+                size_hint: 1, 1
 
-                        MDBoxLayout:
-                            id: download_list
-                            orientation: "vertical"
-                            adaptive_height: True
-                            spacing: dp(12)
-                            padding: [0, dp(4), 0, dp(16)]
+                HomeScreen:
+                HistoryScreen:
+                SettingsScreen:
+                AboutScreen:
 
-            # ---------------- History Screen ----------------
-            MDScreen:
-                name: "history"
+        # Phone Bottom Navigation (Icon-Only)
+        MDBoxLayout:
+            id: phone_bottom_nav
+            orientation: "horizontal"
+            size_hint_y: None
+            height: dp(56) if Window.width < dp(600) else 0
+            opacity: 1 if Window.width < dp(600) else 0
+            disabled: Window.width >= dp(600)
+            canvas.before:
+                Color:
+                    rgba: 0.09, 0.106, 0.141, 1
+                Rectangle:
+                    pos: self.pos
+                    size: self.size
 
-                MDBoxLayout:
-                    orientation: "vertical"
-                    padding: dp(16)
-                    spacing: dp(12)
+            HoverIconButton:
+                icon: "history"
+                size_hint_x: 1
+                theme_text_color: "Custom"
+                text_color: (0.35, 0.72, 0.98, 1) if screen_manager.current == "history" else (0.72, 0.76, 0.84, 1)
+                on_release: app.switch_screen("history")
 
-                    # Two-Row Aligned Filter Bar
-                    MDBoxLayout:
-                        orientation: "vertical"
-                        adaptive_height: True
-                        spacing: dp(10)
-                        padding: [0, 0, 0, dp(4)]
+            HoverIconButton:
+                icon: "home"
+                size_hint_x: 1
+                theme_text_color: "Custom"
+                text_color: (0.35, 0.72, 0.98, 1) if screen_manager.current == "active" else (0.72, 0.76, 0.84, 1)
+                on_release: app.switch_screen("active")
 
-                        # Row 1: Search URL/Title, Threads | Filter
-                        MDBoxLayout:
-                            size_hint_y: None
-                            height: dp(46)
-                            spacing: dp(8)
-
-                            MDTextField:
-                                id: history_search
-                                hint_text: "Search title or URL..."
-                                mode: "rectangle"
-                                size_hint_x: 1
-                                size_hint_y: None
-                                height: dp(46)
-                                pos_hint: {"center_y": 0.5}
-                                on_text: app.schedule_load_history()
-                                on_text_validate: app.load_history(reset=True)
-
-                            MDTextField:
-                                id: history_threads
-                                hint_text: "Threads"
-                                input_filter: "int"
-                                mode: "rectangle"
-                                size_hint_x: None
-                                width: dp(100)
-                                size_hint_y: None
-                                height: dp(46)
-                                pos_hint: {"center_y": 0.5}
-                                on_text: app.schedule_load_history()
-                                on_text_validate: app.load_history(reset=True)
-
-                            HoverRaisedButton:
-                                text: "Filter"
-                                size_hint_x: None
-                                width: dp(96)
-                                size_hint_y: None
-                                height: dp(42)
-                                pos_hint: {"center_y": 0.5}
-                                on_release: app.load_history(reset=True)
-
-                        # Row 2: Status, Engine, Date, Sort | Clear
-                        MDBoxLayout:
-                            size_hint_y: None
-                            height: dp(42)
-                            spacing: dp(8)
-
-                            MDRaisedButton:
-                                id: history_status_btn
-                                text: "Status: All"
-                                size_hint_x: 0.25
-                                size_hint_y: None
-                                height: dp(42)
-                                md_bg_color: 0.16, 0.19, 0.24, 1
-                                pos_hint: {"center_y": 0.5}
-                                on_release: app.open_history_status_menu(self)
-
-                            MDRaisedButton:
-                                id: history_engine_btn
-                                text: "Engine: All"
-                                size_hint_x: 0.25
-                                size_hint_y: None
-                                height: dp(42)
-                                md_bg_color: 0.16, 0.19, 0.24, 1
-                                pos_hint: {"center_y": 0.5}
-                                on_release: app.open_history_engine_menu(self)
-
-                            MDRaisedButton:
-                                id: history_date_btn
-                                text: "Date: All"
-                                size_hint_x: 0.25
-                                size_hint_y: None
-                                height: dp(42)
-                                md_bg_color: 0.16, 0.19, 0.24, 1
-                                pos_hint: {"center_y": 0.5}
-                                on_release: app.open_history_date_menu(self)
-
-                            MDRaisedButton:
-                                id: history_sort_btn
-                                text: "Sort: Newest"
-                                size_hint_x: 0.25
-                                size_hint_y: None
-                                height: dp(42)
-                                md_bg_color: 0.16, 0.19, 0.24, 1
-                                pos_hint: {"center_y": 0.5}
-                                on_release: app.open_history_sort_menu(self)
-
-                            HoverRaisedButton:
-                                text: "Clear"
-                                size_hint_x: None
-                                width: dp(96)
-                                size_hint_y: None
-                                height: dp(42)
-                                md_bg_color: (0.45, 0.22, 0.24, 1) if self.hovering else (0.35, 0.18, 0.20, 1)
-                                pos_hint: {"center_y": 0.5}
-                                on_release: app.reset_history_filters()
-
-                    MDScrollView:
-                        do_scroll_x: False
-
-                        MDBoxLayout:
-                            orientation: "vertical"
-                            adaptive_height: True
-                            spacing: dp(10)
-                            padding: [0, dp(4), 0, dp(16)]
-
-                            MDBoxLayout:
-                                id: history_list
-                                orientation: "vertical"
-                                adaptive_height: True
-                                spacing: dp(8)
-
-                            HoverRaisedButton:
-                                id: load_more_btn
-                                text: "Load more"
-                                pos_hint: {"center_x": 0.5}
-                                size_hint_x: None
-                                width: dp(160)
-                                height: dp(40)
-                                opacity: 0
-                                disabled: True
-                                on_release: app.load_history(reset=False)
+            HoverIconButton:
+                icon: "cog"
+                size_hint_x: 1
+                theme_text_color: "Custom"
+                text_color: (0.35, 0.72, 0.98, 1) if screen_manager.current == "settings" else (0.72, 0.76, 0.84, 1)
+                on_release: app.switch_screen("settings")

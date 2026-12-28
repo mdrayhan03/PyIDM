@@ -1,0 +1,181 @@
+#:import Window kivy.core.window.Window
+
+<HistoryScreen@MDScreen>:
+    name: "history"
+    md_bg_color: 0.075, 0.086, 0.114, 1
+
+    MDBoxLayout:
+        orientation: "vertical"
+        padding: dp(16)
+        spacing: dp(12)
+
+        # Two-Row Aligned Filter Bar
+        MDBoxLayout:
+            orientation: "vertical"
+            adaptive_height: True
+            spacing: dp(10)
+            padding: [0, 0, 0, dp(4)]
+
+            # Row 1: Search URL/Title, Threads | Filter
+            MDBoxLayout:
+                size_hint_y: None
+                height: dp(46)
+                spacing: dp(8)
+
+                MDTextField:
+                    id: history_search
+                    hint_text: "Search title or URL..."
+                    mode: "rectangle"
+                    size_hint_x: 1
+                    size_hint_y: None
+                    height: dp(46)
+                    pos_hint: {"center_y": 0.5}
+                    on_text: app.schedule_load_history()
+                    on_text_validate: app.load_history(reset=True)
+
+                MDTextField:
+                    id: history_threads
+                    hint_text: "Threads"
+                    input_filter: "int"
+                    mode: "rectangle"
+                    size_hint_x: None
+                    width: dp(84) if Window.width < dp(600) else dp(100)
+                    size_hint_y: None
+                    height: dp(46)
+                    pos_hint: {"center_y": 0.5}
+                    on_text: app.schedule_load_history()
+                    on_text_validate: app.load_history(reset=True)
+
+                HoverRaisedButton:
+                    text: "Filter"
+                    size_hint_x: None
+                    width: dp(96) if Window.width >= dp(600) else 0
+                    opacity: 1 if Window.width >= dp(600) else 0
+                    disabled: Window.width < dp(600)
+                    size_hint_y: None
+                    height: dp(42)
+                    pos_hint: {"center_y": 0.5}
+                    on_release: app.load_history(reset=True)
+
+            # Row 2: Status, Engine, Date (+ Sort, Clear on Desktop)
+            MDBoxLayout:
+                size_hint_y: None
+                height: dp(42)
+                spacing: dp(8)
+
+                MDRaisedButton:
+                    id: history_status_btn
+                    text: "Status: All"
+                    size_hint_x: 1 if Window.width < dp(600) else 0.25
+                    size_hint_y: None
+                    height: dp(42)
+                    md_bg_color: 0.16, 0.19, 0.24, 1
+                    pos_hint: {"center_y": 0.5}
+                    on_release: app.open_history_status_menu(self)
+
+                MDRaisedButton:
+                    id: history_engine_btn
+                    text: "Engine: All"
+                    size_hint_x: 1 if Window.width < dp(600) else 0.25
+                    size_hint_y: None
+                    height: dp(42)
+                    md_bg_color: 0.16, 0.19, 0.24, 1
+                    pos_hint: {"center_y": 0.5}
+                    on_release: app.open_history_engine_menu(self)
+
+                MDRaisedButton:
+                    id: history_date_btn
+                    text: "Date: All"
+                    size_hint_x: 1 if Window.width < dp(600) else 0.25
+                    size_hint_y: None
+                    height: dp(42)
+                    md_bg_color: 0.16, 0.19, 0.24, 1
+                    pos_hint: {"center_y": 0.5}
+                    on_release: app.open_history_date_menu(self)
+
+                MDRaisedButton:
+                    id: history_sort_btn
+                    text: "Sort: Newest"
+                    size_hint_x: 0.25 if Window.width >= dp(600) else None
+                    width: 0 if Window.width < dp(600) else self.width
+                    opacity: 1 if Window.width >= dp(600) else 0
+                    disabled: Window.width < dp(600)
+                    size_hint_y: None
+                    height: dp(42)
+                    md_bg_color: 0.16, 0.19, 0.24, 1
+                    pos_hint: {"center_y": 0.5}
+                    on_release: app.open_history_sort_menu(self)
+
+                HoverRaisedButton:
+                    text: "Clear"
+                    size_hint_x: None
+                    width: dp(96) if Window.width >= dp(600) else 0
+                    opacity: 1 if Window.width >= dp(600) else 0
+                    disabled: Window.width < dp(600)
+                    size_hint_y: None
+                    height: dp(42)
+                    md_bg_color: (0.45, 0.22, 0.24, 1) if self.hovering else (0.35, 0.18, 0.20, 1)
+                    pos_hint: {"center_y": 0.5}
+                    on_release: app.reset_history_filters()
+
+            # Row 3 (Phone only): Sort | Filter | Clear
+            MDBoxLayout:
+                size_hint_y: None
+                height: dp(42) if Window.width < dp(600) else 0
+                opacity: 1 if Window.width < dp(600) else 0
+                disabled: Window.width >= dp(600)
+                spacing: dp(8)
+
+                MDRaisedButton:
+                    text: history_sort_btn.text
+                    size_hint_x: 1
+                    size_hint_y: None
+                    height: dp(42)
+                    md_bg_color: 0.16, 0.19, 0.24, 1
+                    pos_hint: {"center_y": 0.5}
+                    on_release: app.open_history_sort_menu(history_sort_btn)
+
+                HoverRaisedButton:
+                    text: "Filter"
+                    size_hint_x: None
+                    width: dp(84)
+                    size_hint_y: None
+                    height: dp(42)
+                    pos_hint: {"center_y": 0.5}
+                    on_release: app.load_history(reset=True)
+
+                HoverRaisedButton:
+                    text: "Clear"
+                    size_hint_x: None
+                    width: dp(84)
+                    size_hint_y: None
+                    height: dp(42)
+                    md_bg_color: (0.45, 0.22, 0.24, 1) if self.hovering else (0.35, 0.18, 0.20, 1)
+                    pos_hint: {"center_y": 0.5}
+                    on_release: app.reset_history_filters()
+
+        MDScrollView:
+            do_scroll_x: False
+
+            MDBoxLayout:
+                orientation: "vertical"
+                adaptive_height: True
+                spacing: dp(10)
+                padding: [0, dp(4), 0, dp(16)]
+
+                MDBoxLayout:
+                    id: history_list
+                    orientation: "vertical"
+                    adaptive_height: True
+                    spacing: dp(8)
+
+                HoverRaisedButton:
+                    id: load_more_btn
+                    text: "Load more"
+                    pos_hint: {"center_x": 0.5}
+                    size_hint_x: None
+                    width: dp(160)
+                    height: dp(40)
+                    opacity: 0
+                    disabled: True
+                    on_release: app.load_history(reset=False)
