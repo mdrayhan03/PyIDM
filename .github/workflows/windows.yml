@@ -3,11 +3,13 @@ name: Build Windows Installer
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags:
       - "v*"
 
 jobs:
   test:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, 'ci-windows')
     uses: ./.github/workflows/ci.yml
 
   build-windows:

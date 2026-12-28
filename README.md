@@ -176,3 +176,13 @@ buildozer android debug
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
+
+## Commit & CI Triggers
+
+- **CI Tests & Lint (`ruff` + `pytest`):** Runs automatically on every push and pull request to `main`.
+- **All Platform Builds (Windows, Linux, macOS, Android):** Triggered when pushing a `v*` tag (e.g. `v0.0.4`) or manually via **Actions -> Run workflow**.
+- **Single Platform Build on `main`:** Add a trigger keyword on the 2nd line of your commit message:
+  - `ci-android` - Build Android APK
+  - `ci-windows` - Build Windows Installer
+  - `ci-linux` - Build Linux App
+  - `ci-mac` - Build macOS App
