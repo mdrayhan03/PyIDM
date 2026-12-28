@@ -236,6 +236,8 @@ class AndroidWebViewSniffer:
                         low = req_url.lower()
                         if not any(ad in low for ad in AD_DOMAIN_BLOCKLIST):
                             kind = classify_url(req_url, "", "")
+                            if kind == "OTHER" and "googlevideo.com/videoplayback" in low:
+                                kind = "VIDEO"
                             if kind != "OTHER":
                                 sniffer_ref._seen_urls.add(req_url)
                                 req_headers = {}
@@ -285,6 +287,12 @@ class AndroidWebViewSniffer:
             params.topMargin = int(dm.heightPixels * 0.08)
 
             container = FrameLayout(activity)
+            GradientDrawable = autoclass("android.graphics.drawable.GradientDrawable")
+            border = GradientDrawable()
+            border.setColor(0xFF0F1218)
+            border.setStroke(4, 0xFF3A4458)
+            container.setBackground(border)
+            container.setPadding(4, 4, 4, 4)
             container.addView(wv, params)
             activity.addContentView(container, LayoutParams(-1, -1))
 
@@ -315,7 +323,10 @@ class AndroidWebViewSniffer:
                         wv.stopLoading()
                         wv.destroy()
                     if container is not None and container.getParent() is not None:
-                        container.getParent().removeView(container)
+                        from jnius import cast
+
+                        parent = cast("android.view.ViewGroup", container.getParent())
+                        parent.removeView(container)
                 except Exception:
                     log.debug("Android WebView cleanup error", exc_info=True)
 

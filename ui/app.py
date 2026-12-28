@@ -1306,21 +1306,14 @@ class PyIDMApp(MDApp):
         self._sniffed_by_title = {}
         self._sniffer_content = SnifferContent()
 
-        dialog_kwargs = dict(
-            title="Live Sniffer",
-            type="custom",
-            content_cls=self._sniffer_content,
-            buttons=[
-                MDFlatButton(
-                    text="CLOSE",
-                    on_release=lambda x: self._close_sniffer_dialog(),
-                ),
-            ],
-        )
-        if platform == "android":
-            dialog_kwargs["size_hint"] = (0.98, 0.96)
+        from kivy.uix.modalview import ModalView
 
-        self.sniffer_dialog = MDDialog(**dialog_kwargs)
+        self.sniffer_dialog = ModalView(
+            size_hint=(0.95, 0.95),
+            auto_dismiss=False,
+            background_color=(0, 0, 0, 0.65),
+        )
+        self.sniffer_dialog.add_widget(self._sniffer_content)
         self.sniffer_dialog.open()
 
         from core.sniffer import LiveSniffer

@@ -120,10 +120,35 @@
 
 <SnifferContent>:
     orientation: "vertical"
-    size_hint_y: None
-    height: dp(340)
+    size_hint: 1, 1
     spacing: dp(8)
-    padding: [dp(2), dp(6), dp(2), 0]
+    padding: dp(14)
+    canvas.before:
+        Color:
+            rgba: 0.118, 0.133, 0.169, 1
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(12)]
+
+    MDBoxLayout:
+        orientation: "horizontal"
+        size_hint_y: None
+        height: dp(40)
+        spacing: dp(8)
+
+        MDLabel:
+            text: "Live Sniffer"
+            font_style: "H6"
+            bold: True
+            pos_hint: {"center_y": 0.5}
+
+        HoverIconButton:
+            icon: "close"
+            theme_text_color: "Custom"
+            text_color: (0.95, 0.97, 1, 1) if self.hovering else (0.72, 0.76, 0.84, 1)
+            pos_hint: {"center_y": 0.5}
+            on_release: app._close_sniffer_dialog()
 
     MDLabel:
         id: sniffer_status
