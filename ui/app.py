@@ -27,7 +27,11 @@ from kivymd.uix.card import MDCard
 from kivymd.uix.dialog import MDDialog
 from kivymd.uix.label import MDLabel
 from kivymd.uix.menu import MDDropdownMenu
-from kivymd.uix.pickers.datepicker import MDDatePicker
+
+try:
+    from kivymd.uix.pickers.datepicker import MDDatePicker
+except ImportError:
+    MDDatePicker = None
 from kivymd.uix.scrollview import MDScrollView
 from kivymd.uix.snackbar import Snackbar
 from plyer import filechooser, notification
@@ -893,12 +897,15 @@ class PyIDMApp(MDApp):
                 "viewclass": "OneLineListItem",
                 "on_release": lambda: _set_preset("30d", 30),
             },
-            {
-                "text": "Custom range...",
-                "viewclass": "OneLineListItem",
-                "on_release": _open_picker,
-            },
         ]
+        if MDDatePicker is not None:
+            items.append(
+                {
+                    "text": "Custom range...",
+                    "viewclass": "OneLineListItem",
+                    "on_release": _open_picker,
+                }
+            )
         self._show_dropdown(caller, items)
 
     def _on_date_range_picked(self, caller, date_range):
