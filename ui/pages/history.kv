@@ -62,6 +62,7 @@
                 size_hint_y: None
                 height: dp(42)
                 spacing: dp(8)
+                padding: [0, 0, -dp(16) if Window.width < dp(600) else 0, 0]
 
                 MDRaisedButton:
                     id: history_status_btn

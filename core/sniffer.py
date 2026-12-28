@@ -222,14 +222,16 @@ class AndroidWebViewSniffer:
 
         sniffer_ref = self
 
-        class _SniffWebViewClient(PythonJavaClass):
-            __javainterfaces__ = ["android/webkit/WebViewClient"]
+        SniffWebViewClient = autoclass("org.pyidm.SniffWebViewClient")
+
+        class _SniffCallback(PythonJavaClass):
+            __javainterfaces__ = ["org/pyidm/SniffCallback"]
             __javacontext__ = "app"
 
-            @java_method("(Landroid/webkit/WebView;Landroid/webkit/WebResourceRequest;)Landroid/webkit/WebResourceResponse;")
-            def shouldInterceptRequest(self, view, request):
+            @java_method("(Ljava/lang/String;Ljava/lang/String;)V")
+            def onRequest(self, req_url, headers_json):
                 try:
-                    req_url = str(request.getUrl().toString())
+                    req_url = str(req_url)
                     if req_url and req_url not in sniffer_ref._seen_urls:
                         low = req_url.lower()
                         if not any(ad in low for ad in AD_DOMAIN_BLOCKLIST):
@@ -238,10 +240,9 @@ class AndroidWebViewSniffer:
                                 sniffer_ref._seen_urls.add(req_url)
                                 req_headers = {}
                                 try:
-                                    jmap = request.getRequestHeaders()
-                                    if jmap is not None:
-                                        for k in jmap.keySet().toArray():
-                                            req_headers[str(k)] = str(jmap.get(k))
+                                    import json
+
+                                    req_headers = json.loads(str(headers_json) or "{}")
                                 except Exception:
                                     pass
                                 try:
@@ -259,8 +260,7 @@ class AndroidWebViewSniffer:
                                     "timestamp": datetime.now().strftime("%H:%M:%S"),
                                 })
                 except Exception:
-                    log.debug("shouldInterceptRequest inspect error", exc_info=True)
-                return None
+                    log.debug("onRequest inspect error", exc_info=True)
 
         @run_on_ui_thread
         def _create_and_load():
@@ -275,7 +275,9 @@ class AndroidWebViewSniffer:
             settings.setDomStorageEnabled(True)
             settings.setMediaPlaybackRequiresUserGesture(False)
 
-            client = _SniffWebViewClient()
+            cb = _SniffCallback()
+            sniffer_ref._callback = cb
+            client = SniffWebViewClient(cb)
             wv.setWebViewClient(client)
 
             params = LayoutParams(wv_width, wv_height)
