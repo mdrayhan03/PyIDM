@@ -614,6 +614,8 @@ class PyIDMApp(MDApp):
         self._filter_oldest_first = False
         self._active_menu = None
 
+        for page in ("home.kv", "history.kv", "settings.kv", "about.kv"):
+            Builder.load_file(resource_path("ui", "pages", page))
         return Builder.load_file(resource_path("ui", "main.kv"))
 
     def on_start(self):

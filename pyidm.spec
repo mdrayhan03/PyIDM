@@ -71,6 +71,7 @@ a = Analysis(
     binaries=bundled_binaries,
     datas=[
         ("ui/main.kv", "ui"),
+        ("ui/pages", "ui/pages"),
         ("assets", "assets"),
         *collect_data_files("playwright"),
         *_safe_collect_data_files("yt_dlp_ejs"),
