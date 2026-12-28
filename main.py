@@ -11,8 +11,11 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-if sys.platform in ("win32", "darwin", "linux"):
+if sys.platform in ("win32", "linux") and "ANDROID_ARGUMENT" not in os.environ:
     os.environ.setdefault("KIVY_METRICS_DENSITY", "1.5")
+
+if "ANDROID_ARGUMENT" in os.environ:
+    os.environ.setdefault("KIVY_METRICS_FONTSCALE", "1.15")
 
 from core.debug_log import is_frozen, log_stream_health, setup_logging
 from ui.app import PyIDMApp

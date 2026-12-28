@@ -5,6 +5,7 @@ import shutil
 import stat
 import sys
 import threading
+import time
 import zipfile
 from typing import Callable, Optional
 
@@ -63,6 +64,31 @@ def _pick_download_url(kivy_platform: str) -> Optional[str]:
     return None
 
 
+def _download_with_resume(url: str, tmp_path: str, retries: int = 3) -> None:
+    """Download a file with retry and HTTP Range resume support."""
+    for attempt in range(1, retries + 1):
+        downloaded = os.path.getsize(tmp_path) if os.path.exists(tmp_path) else 0
+        headers = {"Range": f"bytes={downloaded}-"} if downloaded > 0 else {}
+        try:
+            with requests.get(url, headers=headers, stream=True, timeout=60) as resp:
+                if downloaded > 0 and resp.status_code == 200:
+                    downloaded = 0
+                if resp.status_code == 416:
+                    return
+                resp.raise_for_status()
+                mode = "ab" if downloaded > 0 and resp.status_code == 206 else "wb"
+                with open(tmp_path, mode) as fh:
+                    for chunk in resp.iter_content(chunk_size=65536):
+                        if chunk:
+                            fh.write(chunk)
+                return
+        except Exception as exc:
+            log.warning("Download attempt %s/%s failed: %s", attempt, retries, exc)
+            if attempt == retries:
+                raise
+            time.sleep(attempt)
+
+
 def download_ffmpeg_async(
     kivy_platform: str,
     user_data_dir: str,
@@ -85,12 +111,7 @@ def download_ffmpeg_async(
 
         try:
             log.info("Downloading FFmpeg from %s", url)
-            with requests.get(url, stream=True, timeout=60) as resp:
-                resp.raise_for_status()
-                with open(tmp_path, "wb") as fh:
-                    for chunk in resp.iter_content(chunk_size=65536):
-                        if chunk:
-                            fh.write(chunk)
+            _download_with_resume(url, tmp_path, retries=3)
 
             if url.endswith(".zip"):
                 with zipfile.ZipFile(tmp_path, "r") as zf:
@@ -196,12 +217,7 @@ def download_deno_async(
 
         try:
             log.info("Downloading Deno from %s", url)
-            with requests.get(url, stream=True, timeout=60) as resp:
-                resp.raise_for_status()
-                with open(tmp_path, "wb") as fh:
-                    for chunk in resp.iter_content(chunk_size=65536):
-                        if chunk:
-                            fh.write(chunk)
+            _download_with_resume(url, tmp_path, retries=3)
 
             with zipfile.ZipFile(tmp_path, "r") as zf:
                 for member in zf.namelist():

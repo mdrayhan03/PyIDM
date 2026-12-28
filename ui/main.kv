@@ -4,6 +4,7 @@
 # Reusable hover + press + hand-cursor icon button (no detached ripple)
 <HoverIconButton>:
     ripple_alpha: 0
+    icon_size: "28dp"
     canvas.before:
         Color:
             rgba: (1, 1, 1, 0.16) if (self.state == "down" and not self.disabled) else ((1, 1, 1, 0.08) if (self.hovering and not self.disabled) else (0, 0, 0, 0))
