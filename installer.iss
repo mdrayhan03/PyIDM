@@ -1,6 +1,6 @@
 #define MyAppName "PyIDM Manager"
 #define MyAppVersion "0.1.0"
-#define MyAppPublisher "PyIDM"
+#define MyAppPublisher "MD Rayhan Hossain"
 #define MyAppExeName "PyIDM.exe"
 
 [Setup]
@@ -8,6 +8,7 @@ AppId={{8F4E2C1A-9B3D-4E5F-A1C2-7D8E9F0A1B2C}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
+AppPublisherURL=https://github.com/mdrayhan03/PyIDM
 DefaultDirName={autopf}\PyIDM
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes

@@ -8,6 +8,8 @@ source.include_exts = py,png,jpg,kv,atlas,db
 source.exclude_dirs = tests, bin, .venv, __pycache__, downloads
 
 icon.filename = %(source.dir)s/assets/android_icon.png
+presplash.filename = %(source.dir)s/assets/android_icon.png
+android.presplash_color = #13161D
 icon.adaptive_foreground.filename = %(source.dir)s/assets/android_fg.png
 icon.adaptive_background.color = #1976D2
 
