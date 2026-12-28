@@ -351,7 +351,7 @@ def download_with_ytdlp(
             super().debug(msg)
 
     ydl_opts = {
-        "outtmpl": output_path,
+        "outtmpl": os.path.basename(output_path),
         "paths": {"home": os.path.dirname(output_path), "temp": get_temp_download_dir(None, task_id)},
         "concurrent_fragment_downloads": concurrent_fragments,
         "http_headers": clean_headers,
