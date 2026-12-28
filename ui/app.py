@@ -34,7 +34,7 @@ except ImportError:
     MDDatePicker = None
 from kivymd.uix.scrollview import MDScrollView
 from kivymd.uix.snackbar import Snackbar
-from plyer import filechooser, notification
+from plyer import notification
 
 from core.config_db import ConfigDB, get_config_db, get_default_db_path
 from core.debug_log import get_log_dir, log_exception, log_stream_health, setup_logging
@@ -45,9 +45,6 @@ log = logging.getLogger("pyidm.ui")
 
 log_path = setup_logging(level=logging.DEBUG)
 log_stream_health("startup")
-
-if platform != "android":
-    from core.sniffer import LiveSniffer
 
 MB = 1024 * 1024
 HISTORY_PAGE_SIZE = 7
@@ -624,14 +621,53 @@ class PyIDMApp(MDApp):
 
     def on_start(self):
         self._ensure_output_dir()
+        self._ensure_ffmpeg()
+        self._ensure_deno()
         self._drain_event = Clock.schedule_interval(self._drain_progress, 0.12)
+
+    def _detect_ffmpeg_dir(self) -> str:
+        from core.ffmpeg_manager import find_ffmpeg_dir
+
+        return find_ffmpeg_dir(self.config_db, self.user_data_dir, resource_path("bin"))
+
+    def _ensure_ffmpeg(self):
+        if self._detect_ffmpeg_dir():
+            return
+
+        from core.ffmpeg_manager import download_ffmpeg_async
+
+        self._notify("Downloading required component: FFmpeg...")
+
+        def _on_done(ok: bool, info: str):
+            msg = (
+                "FFmpeg installed successfully."
+                if ok
+                else "FFmpeg auto-download failed. You can set it in Settings."
+            )
+            Clock.schedule_once(lambda _dt: self._notify(msg), 0)
+
+        download_ffmpeg_async(platform, self.user_data_dir, self.config_db, on_done=_on_done)
+
+    def _ensure_deno(self):
+        if platform == "android":
+            return
+
+        from core.ffmpeg_manager import download_deno_async, find_deno_dir
+
+        if find_deno_dir(self.user_data_dir, resource_path("bin")):
+            return
+
+        download_deno_async(platform, self.user_data_dir)
 
     def _ensure_output_dir(self) -> bool:
         out_dir = (self.config_db.get("output_dir") or "").strip()
         if not out_dir or not os.path.isdir(out_dir):
-            self.open_settings_dialog(
-                error_msg="Please select a valid download folder to continue."
-            )
+            self.switch_screen("settings")
+            content = self._screen_ids("settings").get("settings_page_content")
+            if content is not None:
+                content.ids.settings_error_label.text = (
+                    "Please select a valid download folder to continue."
+                )
             return False
         return True
 
@@ -711,8 +747,13 @@ class PyIDMApp(MDApp):
                 content.ids.max_retries_input.text = str(s.get("max_retries", 5))
                 content.ids.max_concurrent_input.text = str(s.get("max_concurrent_downloads", 3))
                 content.ids.concurrent_fragments_input.text = str(s.get("concurrent_fragments", 8))
-                content.ids.ffmpeg_location_input.text = s.get("ffmpeg_location", "") or "Empty"
-                content.ids.output_dir_input.text = s.get("output_dir", "") or "Empty"
+                ffmpeg_dir = (s.get("ffmpeg_location") or "").strip()
+                if not ffmpeg_dir:
+                    ffmpeg_dir = self._detect_ffmpeg_dir()
+                    if ffmpeg_dir:
+                        self.config_db.set("ffmpeg_location", ffmpeg_dir)
+                content.ids.ffmpeg_location_input.text = ffmpeg_dir
+                content.ids.output_dir_input.text = (s.get("output_dir") or "").strip()
         elif name == "about":
             content = self._screen_ids("about").get("about_page_content")
             if content is not None and not hasattr(content, "_bug_report_box"):
@@ -1282,6 +1323,8 @@ class PyIDMApp(MDApp):
         self.sniffer_dialog = MDDialog(**dialog_kwargs)
         self.sniffer_dialog.open()
 
+        from core.sniffer import LiveSniffer
+
         self._sniffer = LiveSniffer(
             on_item_found=self._on_sniffed_item_bg,
             on_status=self._on_sniffer_status_bg,
@@ -1438,22 +1481,35 @@ class PyIDMApp(MDApp):
     # Settings Dialog
     # ------------------------------------------------------------------
     def pick_folder(self, target_field, title: str = "Select Folder"):
-        def _open_chooser():
-            try:
-                selection = filechooser.choose_dir(title=title)
-            except Exception as exc:
-                log_exception("Folder picker failed", exc)
-                err_msg = f"Folder picker unavailable: {exc}"
-                Clock.schedule_once(lambda dt, msg=err_msg: self._notify(msg))
-                return
+        from kivymd.uix.filemanager import MDFileManager
 
-            if selection:
-                chosen_path = selection[0]
-                Clock.schedule_once(
-                    lambda dt: setattr(target_field, "text", chosen_path)
-                )
+        current = (target_field.text or "").strip()
+        if current and current != "Empty" and os.path.isdir(current):
+            start_path = current
+        elif platform == "android":
+            start_path = "/storage/emulated/0" if os.path.isdir("/storage/emulated/0") else "/"
+        else:
+            start_path = os.path.expanduser("~")
 
-        threading.Thread(target=_open_chooser, name="folder-picker", daemon=True).start()
+        def _select(path: str):
+            self._close_file_manager()
+            target_field.text = path
+
+        def _exit(*_args):
+            self._close_file_manager()
+
+        self._file_manager = MDFileManager(
+            exit_manager=_exit,
+            select_path=_select,
+            selector="folder",
+        )
+        self._file_manager.show(start_path)
+
+    def _close_file_manager(self):
+        fm = getattr(self, "_file_manager", None)
+        if fm is not None:
+            fm.close()
+            self._file_manager = None
 
     def open_url(self, url: str):
         import webbrowser
@@ -1530,7 +1586,12 @@ class PyIDMApp(MDApp):
         import kivy
         import kivymd
 
-        out_dir = self.config_db.get("output_dir", "") or os.path.expanduser("~/Downloads")
+        default_export = (
+            os.path.join(self.user_data_dir, "exports")
+            if platform == "android"
+            else os.path.expanduser("~/Downloads")
+        )
+        out_dir = self.config_db.get("output_dir", "") or default_export
         os.makedirs(out_dir, exist_ok=True)
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         zip_path = os.path.join(out_dir, f"pyidm_logs_{ts}.zip")
