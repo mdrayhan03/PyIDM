@@ -27,7 +27,7 @@ from kivymd.uix.card import MDCard
 from kivymd.uix.dialog import MDDialog
 from kivymd.uix.label import MDLabel
 from kivymd.uix.menu import MDDropdownMenu
-from kivymd.uix.pickers import MDDatePicker
+from kivymd.uix.pickers.datepicker import MDDatePicker
 from kivymd.uix.scrollview import MDScrollView
 from kivymd.uix.snackbar import Snackbar
 from plyer import filechooser, notification
