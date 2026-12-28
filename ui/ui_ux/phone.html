@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PyIDM Manager - Phone UI/UX Prototype</title>
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0c0e13;
+      --app-bg: #13161d;
+      --surface: #1e222b;
+      --surface-2: #14171f;
+      --border: #333b4a;
+      --primary: #2196f3;
+      --teal: #2a7b6f;
+      --green: #38d17a;
+      --red: #f24d57;
+      --text: #eef1f6;
+      --muted: #9aa3b2;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, sans-serif; }
+    body {
+      background: var(--bg); color: var(--text); display: grid; place-items: center;
+      min-height: 100vh; padding: 16px;
+    }
+    .phone {
+      width: 390px; height: 800px; background: var(--app-bg); border: 2px solid #2b3240;
+      border-radius: 28px; overflow: hidden; display: flex; flex-direction: column;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+    }
+    .topbar {
+      height: 56px; background: #1565c0; display: flex; align-items: center;
+      justify-content: space-between; padding: 0 16px; font-weight: 700; font-size: 17px;
+    }
+    .info-btn {
+      width: 34px; height: 34px; border-radius: 50%; border: none; background: rgba(255,255,255,0.16);
+      color: #fff; font-weight: 700; cursor: pointer;
+    }
+    .content { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .page { display: none; flex-direction: column; gap: 12px; }
+    .page.active { display: flex; }
+
+    /* Stacked URL Input */
+    .input {
+      width: 100%; height: 44px; background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 0 12px; color: var(--text); font-size: 14px; outline: none;
+    }
+    .btn-row { display: flex; gap: 10px; }
+    .btn {
+      flex: 1; height: 42px; border-radius: 8px; border: none; color: #fff;
+      font-weight: 600; font-size: 14px; cursor: pointer;
+    }
+    .btn-sniff { background: var(--teal); }
+    .btn-dl { background: var(--primary); }
+
+    /* 2-3 Row Mobile Card */
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sub { font-size: 12px; color: var(--muted); }
+    .badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: rgba(33,150,243,0.16); color: #64b5f6; }
+    .badge.done { background: rgba(56,209,122,0.14); color: var(--green); }
+    .progress-track { height: 6px; background: #2a303d; border-radius: 4px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--primary); width: 65%; }
+    .actions { display: flex; gap: 6px; }
+    .icon-btn {
+      width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); cursor: pointer;
+    }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      height: 62px; background: #171b24; border-top: 1px solid var(--border);
+      display: flex;
+    }
+    .bnav-btn {
+      flex: 1; border: none; background: transparent; color: var(--muted);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; cursor: pointer;
+    }
+    .bnav-btn.active { color: #64b5f6; }
+
+    /* Mobile Thread / Detail Dropdown */
+    .dropdown-panel {
+      display: none; background: var(--surface-2); border-radius: 8px; padding: 8px;
+      flex-direction: column; gap: 6px; font-size: 11px;
+    }
+    .dropdown-panel.open { display: flex; }
+    .t-row { display: flex; justify-content: space-between; color: var(--muted); }
+
+    /* Demo Modals */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.72);
+      place-items: center; z-index: 20;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal {
+      width: 95%; max-width: 370px; height: 95%; max-height: 760px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 16px; padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .webview-box {
+      flex: 1; min-height: 280px; background: #0f1218; border: 1px dashed var(--border); border-radius: 10px;
+      display: grid; place-items: center; color: var(--muted); font-size: 12px; text-align: center; padding: 12px;
+    }
+    .switch {
+      width: 44px; height: 24px; border-radius: 999px; background: rgba(33,150,243,0.45);
+      position: relative; cursor: pointer; flex-shrink: 0;
+    }
+    .switch::after {
+      content: ""; position: absolute; top: 2px; right: 2px; width: 20px; height: 20px;
+      border-radius: 50%; background: var(--primary);
+    }
+    .mi { font-family: "Material Icons Round"; font-size: 20px; line-height: 1; }
+    @keyframes shimmer { 0% { opacity: 0.35; } 50% { opacity: 0.7; } 100% { opacity: 0.35; } }
+    .skeleton {
+      height: 64px; border-radius: 12px; background: #222733;
+      animation: shimmer 1.1s infinite ease-in-out;
+    }
+    .page { animation: fadeIn 0.16s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body>
+  <div class="phone">
+    <header class="topbar">
+      <span>PyIDM Manager</span>
+      <button class="info-btn" onclick="showPage('about')" title="Developer & Info"><span class="mi">info_outline</span></button>
+    </header>
+
+    <div class="content">
+      <!-- HOME -->
+      <section id="page-home" class="page active">
+        <input class="input" placeholder="Paste direct URL or webpage..." />
+        <div class="btn-row">
+          <button class="btn btn-sniff" onclick="openModal('modal-sniff')">Sniff</button>
+          <button class="btn btn-dl" onclick="openModal('modal-quality')">Download</button>
+        </div>
+
+        <!-- 3-Row Mobile DownloadCard with Dropdown -->
+        <div class="card">
+          <div class="row-between">
+            <div class="title">100Mb.dat</div>
+            <span class="badge">65%</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill"></div></div>
+          <div class="row-between">
+            <div class="sub">[IDM] • 8.42 MB/s</div>
+            <div class="actions">
+              <button class="icon-btn" onclick="toggleDropdown(this)"><span class="mi">expand_more</span></button>
+              <button class="icon-btn"><span class="mi">pause</span></button>
+              <button class="icon-btn" style="color:var(--red)"><span class="mi">close</span></button>
+            </div>
+          </div>
+          <div class="dropdown-panel open">
+            <div class="t-row"><span><b>T0</b> • 16.2/25 MB</span><span style="color:#64b5f6">2.15 MB/s • downloading</span></div>
+            <div class="t-row"><span><b>T1</b> • 16.4/25 MB</span><span style="color:#64b5f6">2.20 MB/s • downloading</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- HISTORY -->
+      <section id="page-history" class="page">
+        <input class="input" placeholder="Search title or URL..." />
+        <div class="btn-row">
+          <button class="btn" style="background:var(--surface); border:1px solid var(--border); font-size:12px;">Status: All</button>
+          <button class="btn" style="background:var(--surface); border:1px solid var(--border); font-size:12px;">Engine: All</button>
+        </div>
+        <div id="history-skeleton" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+        </div>
+        <div id="history-rows" style="display:none; flex-direction:column; gap:10px;">
+          <div class="card">
+            <div class="row-between"><div class="title">Bade Ache Lagte He.mp4</div><span class="badge done">DONE</span></div>
+            <div class="row-between"><div class="sub">2026-12-21 • 3T • 3.49 MB/s</div><div class="actions"><button class="icon-btn" onclick="toggleDropdown(this)"><span class="mi">expand_more</span></button><button class="icon-btn"><span class="mi">refresh</span></button><button class="icon-btn" style="color:var(--red)"><span class="mi">delete_outline</span></button></div></div>
+          </div>
+          <div class="card">
+            <div class="row-between"><div class="title">100Mb.dat</div><span class="badge" style="background:rgba(242,77,87,0.16); color:var(--red);">FAILED</span></div>
+            <div class="row-between"><div class="sub">2026-12-25 • 8T • Rate limit (429)</div><div class="actions"><button class="icon-btn"><span class="mi">expand_more</span></button><button class="icon-btn"><span class="mi">refresh</span></button><button class="icon-btn" style="color:var(--red)"><span class="mi">delete_outline</span></button></div></div>
+          </div>
+          <div class="card">
+            <div class="row-between"><div class="title">ubuntu-24.04.iso</div><span class="badge" style="background:rgba(242,166,64,0.16); color:#f2a640;">CANCELLED</span></div>
+            <div class="row-between"><div class="sub">2026-12-24 • 4T</div><div class="actions"><button class="icon-btn"><span class="mi">expand_more</span></button><button class="icon-btn"><span class="mi">refresh</span></button><button class="icon-btn" style="color:var(--red)"><span class="mi">delete_outline</span></button></div></div>
+          </div>
+          <div class="card">
+            <div class="row-between"><div class="title">sample_video.mp4</div><span class="badge">DOWNLOADING</span></div>
+            <div class="row-between"><div class="sub">2026-12-28 • 4T</div><div class="actions"><button class="icon-btn"><span class="mi">expand_more</span></button><button class="icon-btn"><span class="mi">refresh</span></button><button class="icon-btn" style="color:var(--red)"><span class="mi">delete_outline</span></button></div></div>
+          </div>
+          <div class="card">
+            <div class="row-between"><div class="title">archive_backup.zip</div><span class="badge" style="background:rgba(154,163,178,0.16); color:var(--muted);">PENDING</span></div>
+            <div class="row-between"><div class="sub">2026-12-28 • 8T</div><div class="actions"><button class="icon-btn"><span class="mi">expand_more</span></button><button class="icon-btn"><span class="mi">refresh</span></button><button class="icon-btn" style="color:var(--red)"><span class="mi">delete_outline</span></button></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section id="page-settings" class="page">
+        <div class="card">
+          <div class="title">Downloader Settings</div>
+          <div class="row-between"><span class="sub">Auto-scale threads by file size</span><div class="switch"></div></div>
+          <div class="sub">Max threads (1 - 16)</div>
+          <input class="input" value="8" />
+          <div class="sub">Request timeout (seconds)</div>
+          <input class="input" value="30" />
+          <div class="sub">Max retries per chunk</div>
+          <input class="input" value="5" />
+          <div class="sub">Max simultaneous downloads (1 - 10)</div>
+          <input class="input" value="3" />
+          <div class="sub">YT-DLP concurrent fragments (1 - 16)</div>
+          <input class="input" value="8" />
+          <div class="sub">FFmpeg folder path (optional)</div>
+          <div class="row-between"><input class="input" value="Empty" /><button class="icon-btn"><span class="mi">folder_open</span></button></div>
+          <div class="sub">Output folder</div>
+          <div class="row-between"><input class="input" value="/storage/emulated/0/Download" /><button class="icon-btn"><span class="mi">folder_open</span></button></div>
+          <div class="btn-row" style="margin-top:6px;">
+            <button class="btn" style="background:#2b3240;">Cancel</button>
+            <button class="btn btn-dl">Save</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- DEVELOPER INFO -->
+      <section id="page-about" class="page">
+        <div class="card">
+          <div class="sub" style="color:#64b5f6; font-weight:700;">WHY PYIDM?</div>
+          <div class="sub">One free, open-source download manager for Desktop & Android - no 30-day trial, no risky cracks.</div>
+        </div>
+        <div class="card">
+          <div class="sub" style="color:#64b5f6; font-weight:700;">DEVELOPER</div>
+          <div class="title">MD Rayhan Hossain</div>
+          <div class="btn-row">
+            <button class="btn" style="background:#262c38;">GitHub</button>
+            <button class="btn" style="background:#1e5aa8;">LinkedIn</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="sub" style="color:#64b5f6; font-weight:700;">DIAGNOSTICS</div>
+          <button class="btn btn-sniff" style="flex:none;">Send Bug Report</button>
+        </div>
+      </section>
+    </div>
+
+    <nav class="bottom-nav">
+      <button class="bnav-btn" onclick="showPage('history', this)" title="History"><span class="mi">history</span></button>
+      <button class="bnav-btn active" onclick="showPage('home', this)" title="Home"><span class="mi">home</span></button>
+      <button class="bnav-btn" onclick="showPage('settings', this)" title="Settings"><span class="mi">settings</span></button>
+    </nav>
+  </div>
+
+  <!-- Demo Sniff Popup -->
+  <div id="modal-sniff" class="modal-backdrop">
+    <div class="modal">
+      <div class="row-between">
+        <div class="title">Live Sniffer (Android WebView)</div>
+        <button class="icon-btn" onclick="closeModal('modal-sniff')"><span class="mi">close</span></button>
+      </div>
+      <div class="webview-box">
+        In-App WebView (Top ~60%)<br/>Browse & play any video to capture URLs
+      </div>
+      <div class="card" style="padding:10px;">
+        <div class="row-between">
+          <div>
+            <div class="title" style="font-size:12px;">video_720p.mp4</div>
+            <div class="sub">HLS_PLAYLIST • 12:04:11</div>
+          </div>
+          <div class="actions">
+            <button class="icon-btn" style="color:#64b5f6"><span class="mi">download</span></button>
+            <button class="icon-btn" style="color:var(--red)"><span class="mi">delete_outline</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Demo Select Quality Popup -->
+  <div id="modal-quality" class="modal-backdrop">
+    <div class="modal">
+      <div class="row-between">
+        <div class="title">Select Quality</div>
+        <button class="icon-btn" onclick="closeModal('modal-quality')"><span class="mi">close</span></button>
+      </div>
+      <div class="card" style="padding:10px;">
+        <div class="row-between">
+          <div><div class="title" style="font-size:13px;">1080p (Full HD)</div><div class="sub">MP4 • ~142 MB</div></div>
+          <button class="btn btn-dl" style="flex:none; height:32px; padding:0 12px; font-size:12px;" onclick="closeModal('modal-quality')">Select</button>
+        </div>
+      </div>
+      <div class="card" style="padding:10px;">
+        <div class="row-between">
+          <div><div class="title" style="font-size:13px;">720p (HD)</div><div class="sub">MP4 • ~78 MB</div></div>
+          <button class="btn btn-dl" style="flex:none; height:32px; padding:0 12px; font-size:12px;" onclick="closeModal('modal-quality')">Select</button>
+        </div>
+      </div>
+      <div class="card" style="padding:10px;">
+        <div class="row-between">
+          <div><div class="title" style="font-size:13px;">Audio Only</div><div class="sub">M4A • ~8 MB</div></div>
+          <button class="btn btn-dl" style="flex:none; height:32px; padding:0 12px; font-size:12px;" onclick="closeModal('modal-quality')">Select</button>
+        </div>
+      </div>
+      <button class="btn" style="flex:none; background:#2b3240;" onclick="closeModal('modal-quality')">CANCEL</button>
+    </div>
+  </div>
+
+  <script>
+    function showPage(id, btn) {
+      document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+      document.getElementById("page-" + id).classList.add("active");
+      document.querySelectorAll(".bnav-btn").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      if (id === "history") {
+        const sk = document.getElementById("history-skeleton");
+        const rows = document.getElementById("history-rows");
+        sk.style.display = "flex";
+        rows.style.display = "none";
+        setTimeout(() => { sk.style.display = "none"; rows.style.display = "flex"; }, 350);
+      }
+    }
+    function toggleDropdown(btn) {
+      btn.closest(".card").querySelector(".dropdown-panel").classList.toggle("open");
+    }
+    function openModal(id) { document.getElementById(id).classList.add("open"); }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+  </script>
+</body>
+</html>
