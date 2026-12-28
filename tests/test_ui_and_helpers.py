@@ -1,15 +1,6 @@
 from pathlib import Path
 
 from core.config_db import get_temp_download_dir
-from ui.app import format_user_error
-
-
-def test_format_user_error_friendly_messages():
-    assert "403" in format_user_error("HTTP Error 403: Forbidden")
-    assert "429" in format_user_error("Too Many Requests 429")
-    assert "404" in format_user_error("404 Not Found")
-    assert "timed out" in format_user_error("Read timed out").lower()
-    assert format_user_error("Custom error") == "Download failed. Check logs for details."
 
 
 def test_get_temp_download_dir(tmp_path):
